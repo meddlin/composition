@@ -38,10 +38,14 @@ The instance's only runner is a **shell executor on the MacBook** (tags `macos`,
 - Node comes from nvm, which each job loads, and pnpm from Homebrew. `opengrep` and
   the desktop and web builds use Node 22. `build-cli` uses Node 26. Both must stay
   installed (`nvm install 22`, `nvm install 26`).
-- `opengrep` downloads the pinned `opengrep_osx_arm64` release, checks its SHA-256,
-  and keeps it in the runner's cache with the rules checkout. To move to a new
-  release, change `OPENGREP_VERSION` and `OPENGREP_SHA256` together, and keep the
-  release the same as `opengrep.yml`'s.
+- `opengrep` keeps one copy of the pinned `opengrep_osx_arm64` release per runner in
+  `~/gitlab-runner/builds/.tools/opengrep/<version>/`, shared by every pipeline. It
+  downloads the binary only when it's missing and checks its SHA-256 every run. The
+  rules checkout goes in the job's cache. GitHub's release CDN can be very slow from
+  here (about 15 KB/s per connection was seen on 2026-12-15, for a 47 MB file), so
+  the first run of a new release can take a while. The job allows 45 minutes. To
+  move to a new release, change `OPENGREP_VERSION` and `OPENGREP_SHA256` together,
+  and keep the release the same as `opengrep.yml`'s.
 - `concurrent = 1`, so a pipeline's four jobs run one after another. Raise
   `concurrent` in the runner config to run them side by side.
 - Anyone who can open an MR here can run code on the Mac. That's fine while the

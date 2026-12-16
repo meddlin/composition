@@ -37,26 +37,33 @@ default:
 
 opengrep:
   stage: scan
+  # Room for the first download of a release on this runner: GitHub's release
+  # CDN can be very slow (seen at ~15 KB/s for the 47 MB binary).
+  timeout: 45 minutes
   variables:
     # Bump both together: the checksum is the SHA-256 of opengrep_osx_arm64 for
     # that release. Keep the release the same as opengrep.yml's.
     OPENGREP_VERSION: v1.30.2
     OPENGREP_SHA256: f1aaa30b88959cb82522c4e1475816278a1f161f994509a518453c0455f9d24b
   cache:
-    # The binary and the rules checkout are kept between pipelines. Both are
-    # checked before use: the binary against the checksum, the rules against the
-    # commit scripts/opengrep.mjs pins (it fetches them again if that moved).
-    key: opengrep
-    paths: [.ci-bin/, .opengrep-rules/]
+    # The rules checkout. scripts/opengrep.mjs fetches it again if the commit it
+    # pins has moved.
+    key: opengrep-rules
+    paths: [.opengrep-rules/]
   script:
+    # One copy of the binary per runner and release, shared by every pipeline,
+    # downloaded only when missing and checked against the checksum every run.
+    - OPENGREP_DIR="$CI_BUILDS_DIR/.tools/opengrep/$OPENGREP_VERSION"
     - |
-      if ! echo "${OPENGREP_SHA256}  .ci-bin/opengrep" | shasum -a 256 --check --status 2>/dev/null; then
-        mkdir -p .ci-bin
-        curl -fsSL -o .ci-bin/opengrep "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_osx_arm64"
-        echo "${OPENGREP_SHA256}  .ci-bin/opengrep" | shasum -a 256 --check --strict
+      if ! echo "${OPENGREP_SHA256}  ${OPENGREP_DIR}/opengrep" | shasum -a 256 --check --status 2>/dev/null; then
+        mkdir -p "$OPENGREP_DIR"
+        tmp="$OPENGREP_DIR/opengrep.$CI_JOB_ID"
+        curl -fsSL --retry 3 -o "$tmp" "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_osx_arm64"
+        echo "${OPENGREP_SHA256}  ${tmp}" | shasum -a 256 --check --strict || { rm -f "$tmp"; exit 1; }
+        chmod +x "$tmp"
+        mv -f "$tmp" "$OPENGREP_DIR/opengrep"
       fi
-    - chmod +x .ci-bin/opengrep
-    - export PATH="$PWD/.ci-bin:$PATH"
+    - export PATH="$OPENGREP_DIR:$PATH"
     - opengrep --version
     # The rule set (pinned to a commit) and scan options live in scripts/opengrep.mjs,
     # shared with `pnpm opengrep`. It scans every project; any finding fails the job.
