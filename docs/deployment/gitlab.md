@@ -52,7 +52,11 @@ The instance's only runner is a **shell executor on the MacBook** (tags `macos`,
 - `build-desktop` needs Electron's binary, for its license files only
   (`collect-licenses.mjs` runs Electron's `install.js`). Electron keeps the download
   in `~/Library/Caches/electron`, so it's fetched once per Electron version. That
-  download also comes from GitHub's release CDN: 121 MB for 45.3.3.
+  download also comes from GitHub's release CDN: 121 MB for 45.3.3. Electron 45.3.3
+  and opengrep 1.30.2 were both fetched by hand on 2026-12-15/16, with 32-64
+  parallel ranged `curl` requests, because the CDN slows each connection, not the
+  whole transfer. Each file was checked against its published SHA-256 before it
+  went in place.
 - `concurrent = 1`, so a pipeline's four jobs run one after another. Raise
   `concurrent` in the runner config to run them side by side.
 - Anyone who can open an MR here can run code on the Mac. That's fine while the
@@ -72,6 +76,21 @@ requests › Merge checks › Pipelines must succeed**.
 
 A push mirror makes GitLab the source of truth. Whatever lands on GitLab is pushed to
 `github.com/meddlin/composition` within a minute or so.
+
+### 0. Bring the two `main`s level
+
+Until the mirror is on, whatever merges on GitHub doesn't reach GitLab. If GitLab's
+`main` is behind GitHub's when the mirror starts, "Keep divergent refs" makes the
+mirror skip `main` and mark the update failed. Without that box, it would rewind
+GitHub's `main`. So just before step 2, check that GitLab's `main` contains GitHub's:
+
+```bash
+git fetch origin main && git fetch gitlab main && git merge-base --is-ancestor origin/main gitlab/main && echo "GitLab has all of GitHub's main"
+```
+
+If it doesn't, and GitLab has nothing of its own yet, push GitHub's `main` across:
+`git push gitlab origin/main:main`. If both sides have new commits, merge GitHub's
+`main` into a branch made from GitLab's `main`, and merge that through an MR.
 
 ### 1. Make a GitHub token
 
