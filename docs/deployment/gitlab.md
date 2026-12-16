@@ -46,6 +46,13 @@ The instance's only runner is a **shell executor on the MacBook** (tags `macos`,
   the first run of a new release can take a while. The job allows 45 minutes. To
   move to a new release, change `OPENGREP_VERSION` and `OPENGREP_SHA256` together,
   and keep the release the same as `opengrep.yml`'s.
+- Jobs set `LANG` and `LC_ALL` to `en_US.UTF-8`. The runner starts under launchd with
+  no locale, and opengrep's bundled Python then reads its UTF-8 rule files as ASCII
+  and crashes.
+- `build-desktop` needs Electron's binary, for its license files only
+  (`collect-licenses.mjs` runs Electron's `install.js`). Electron keeps the download
+  in `~/Library/Caches/electron`, so it's fetched once per Electron version. That
+  download also comes from GitHub's release CDN: 121 MB for 45.3.3.
 - `concurrent = 1`, so a pipeline's four jobs run one after another. Raise
   `concurrent` in the runner config to run them side by side.
 - Anyone who can open an MR here can run code on the Mac. That's fine while the

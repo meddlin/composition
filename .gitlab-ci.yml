@@ -22,6 +22,10 @@ stages:
 variables:
   # The Node major a job runs on; jobs that need another one set their own.
   NODE_VERSION: "22"
+  # The runner starts under launchd with no locale, and Opengrep's bundled
+  # Python then reads its UTF-8 rule files as ASCII and crashes.
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
 
 default:
   tags: [macos, arm64]
@@ -58,7 +62,8 @@ opengrep:
       if ! echo "${OPENGREP_SHA256}  ${OPENGREP_DIR}/opengrep" | shasum -a 256 --check --status 2>/dev/null; then
         mkdir -p "$OPENGREP_DIR"
         tmp="$OPENGREP_DIR/opengrep.$CI_JOB_ID"
-        curl -fsSL --retry 3 -o "$tmp" "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_osx_arm64"
+        # --retry-all-errors: the CDN has dropped this download mid-stream (curl 92).
+        curl -fsSL --retry 3 --retry-all-errors -o "$tmp" "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_osx_arm64" || { rm -f "$tmp"; exit 1; }
         echo "${OPENGREP_SHA256}  ${tmp}" | shasum -a 256 --check --strict || { rm -f "$tmp"; exit 1; }
         chmod +x "$tmp"
         mv -f "$tmp" "$OPENGREP_DIR/opengrep"
