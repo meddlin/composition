@@ -1,0 +1,148 @@
+# GitLab: the repository, its CI, and the mirror to GitHub
+
+The project also lives on the self-hosted GitLab, at
+<https://gitlab.tail08e983.ts.net/meddlin/composition> (private, project id 17). It was
+made on 2026-12-15 from GitHub's `main` and every tag. GitHub's other branches (open
+PRs and old work) were not copied.
+
+To push to it from a clone:
+
+```bash
+git remote add gitlab https://gitlab.tail08e983.ts.net/meddlin/composition.git
+```
+
+## CI
+
+[`.gitlab-ci.yml`](../../.gitlab-ci.yml) runs a pipeline for every merge request, and
+when you press **Build › Pipelines › Run pipeline**. A plain branch push runs nothing,
+so an MR's commits don't run twice.
+
+| Job | What it does | GitHub workflow it matches |
+| --- | --- | --- |
+| `opengrep` | `node scripts/opengrep.mjs cli desktop web`: the same rules and options as `pnpm opengrep`. Any finding fails it. | `opengrep.yml` |
+| `build-web` | Installs `apps/web` and runs `next build` | `build-apps.yml` |
+| `build-desktop` | Installs `apps/web` and `apps/desktop`, then `pnpm --dir apps/desktop build` | `build-apps.yml` |
+| `build-cli` | Installs `apps/web` and `apps/cli`, builds the bundle, checks `composition --version` | `build-cli.yml` |
+
+The build jobs don't wait for `opengrep`. A failed scan doesn't stop a build, and a
+failed build doesn't stop the scan.
+
+### The runner
+
+The instance's only runner is a **shell executor on the MacBook** (tags `macos`,
+`arm64`; config in `~/.gitlab-runner/config.toml`, started by `brew services`). So:
+
+- Jobs run straight on macOS as your user, in `~/gitlab-runner/builds`. There are no
+  containers. Every job carries `tags: [macos, arm64]`, because the runner won't take
+  untagged jobs.
+- Node comes from nvm, which each job loads, and pnpm from Homebrew. `opengrep` and
+  the desktop and web builds use Node 22. `build-cli` uses Node 26. Both must stay
+  installed (`nvm install 22`, `nvm install 26`).
+- `opengrep` downloads the pinned `opengrep_osx_arm64` release, checks its SHA-256,
+  and keeps it in the runner's cache with the rules checkout. To move to a new
+  release, change `OPENGREP_VERSION` and `OPENGREP_SHA256` together, and keep the
+  release the same as `opengrep.yml`'s.
+- `concurrent = 1`, so a pipeline's four jobs run one after another. Raise
+  `concurrent` in the runner config to run them side by side.
+- Anyone who can open an MR here can run code on the Mac. That's fine while the
+  project is private and only you push. Don't open it to forks or other people
+  without moving the jobs to a runner that isn't your laptop.
+
+### Not on GitLab (yet)
+
+These still run only on GitHub Actions: unit tests (`unit-tests.yml`), desktop
+packaging, the iOS, Android and Windows core checks, the stress tests, and the desktop
+release (`release-desktop.yml`, which runs when a `desktop-v*` tag reaches GitHub).
+
+To stop an MR from merging while its pipeline fails, turn on **Settings › Merge
+requests › Merge checks › Pipelines must succeed**.
+
+## Push mirror: GitLab to GitHub
+
+A push mirror makes GitLab the source of truth. Whatever lands on GitLab is pushed to
+`github.com/meddlin/composition` within a minute or so.
+
+### 1. Make a GitHub token
+
+On GitHub, go to **Settings › Developer settings › Personal access tokens ›
+Fine-grained tokens › Generate new token**:
+
+- **Resource owner:** `meddlin`
+- **Repository access:** Only select repositories › `meddlin/composition`
+- **Repository permissions:**
+  - **Contents:** Read and write
+  - **Workflows:** Read and write. GitHub refuses pushes that touch
+    `.github/workflows/` without this.
+  - **Metadata:** Read-only (added on its own)
+- **Expiration:** your call. When it expires the mirror stops, and GitLab shows the
+  error under **Mirroring repositories**.
+
+### 2. Add the mirror in GitLab
+
+In the project, open **Settings › Repository › Mirroring repositories › Add new**:
+
+- **Git repository URL:** `https://github.com/meddlin/composition.git`
+- **Mirror direction:** Push
+- **Authentication method:** Username and Password
+- **Username:** `meddlin` (the token owner's GitHub username)
+- **Password:** the token
+- **Keep divergent refs:** ticked
+- **Mirror only protected branches:** ticked
+
+Then press **Mirror repository**, and **Update now** on the new row to push straight
+away.
+
+Or do the same from a terminal. `printf` is a shell builtin, so the token never
+appears in a command line that `ps` can show:
+
+```bash
+printf 'GitHub token: '; read -rs GITHUB_MIRROR_TOKEN; echo
+printf '{"url":"https://meddlin:%s@github.com/meddlin/composition.git","enabled":true,"only_protected_branches":true,"keep_divergent_refs":true}' "$GITHUB_MIRROR_TOKEN" | glab api --hostname gitlab.tail08e983.ts.net --method POST projects/17/remote_mirrors -H 'Content-Type: application/json' --input -
+unset GITHUB_MIRROR_TOKEN
+```
+
+To check on it, and to push now (use the `id` from the list):
+
+```bash
+glab api --hostname gitlab.tail08e983.ts.net projects/17/remote_mirrors
+glab api --hostname gitlab.tail08e983.ts.net --method POST projects/17/remote_mirrors/<id>/sync
+```
+
+### 3. Check it worked
+
+`update_status` should read `finished`, and both of these should print the same SHA:
+
+```bash
+git ls-remote https://gitlab.tail08e983.ts.net/meddlin/composition.git refs/heads/main
+git ls-remote https://github.com/meddlin/composition.git refs/heads/main
+```
+
+### Why those two boxes
+
+- **Mirror only protected branches.** GitHub has branches GitLab doesn't, among them the
+  heads of open PRs. GitLab's docs promise to leave remote-only refs alone only with
+  **Keep divergent refs** on. With this box ticked, the mirror pushes only protected
+  branches (`main`) and leaves your GitHub branches and PRs alone. It also pushes
+  sooner: within one minute instead of five. The filter is on branches, so tags
+  should still go across. The next time you tag a release on GitLab, check that the
+  tag reaches GitHub and **Release desktop** starts. If it doesn't, push the tag by
+  hand: `git push origin desktop-vX.Y.Z`.
+- **Keep divergent refs.** Without it, if GitHub's `main` has a commit GitLab lacks (a
+  PR merged on GitHub, say), the mirror overwrites it and the commit is gone from
+  GitHub. Your admin role bypasses GitHub's `main` ruleset, including its block on
+  force-pushes, so GitHub won't stop it. With the box ticked, GitLab skips that
+  branch and marks the update failed, and nothing is lost.
+
+### Living with it
+
+- **Merge on GitLab only.** Once the mirror is on, a PR merged on GitHub splits the two
+  `main`s and the mirror stops updating `main` until you bring GitLab level (pull
+  GitHub's `main` into GitLab, then push).
+- **GitHub's `main` ruleset requires a pull request.** The mirror can push straight to
+  `main` only because the token belongs to you and the ruleset lets admins bypass it.
+  Take that bypass away and the mirror fails.
+- **GitHub Actions mostly go quiet.** Nearly every workflow here runs on pull requests,
+  and the mirror opens none. Only `release-desktop.yml` (on `desktop-v*` tags) still
+  starts from what the mirror pushes. The checks in "Not on GitLab (yet)" won't run
+  on GitLab MRs either.
+- The GitLab server needs to reach `github.com` over HTTPS.

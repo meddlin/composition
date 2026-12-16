@@ -1,0 +1,93 @@
+# GitLab CI for meddlin/composition on the self-hosted GitLab
+# (https://gitlab.tail08e983.ts.net). See docs/deployment/gitlab.md.
+#
+# The instance's only runner is a shell executor on a Mac (tags: macos, arm64),
+# so jobs run straight on macOS as the runner's user: there is no `image:`, Node
+# comes from that user's nvm and pnpm from Homebrew. The jobs do what the GitHub
+# workflows opengrep.yml, build-apps.yml and build-cli.yml do.
+
+workflow:
+  rules:
+    # Every merge request, and "Run pipeline" by hand. A plain branch push runs
+    # nothing, so an MR's commits don't also get a branch pipeline.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  auto_cancel:
+    on_new_commit: interruptible
+
+stages:
+  - scan
+  - build
+
+variables:
+  # The Node major a job runs on; jobs that need another one set their own.
+  NODE_VERSION: "22"
+
+default:
+  tags: [macos, arm64]
+  interruptible: true
+  timeout: 20 minutes
+  before_script:
+    # The runner's launchd PATH has Homebrew (pnpm) but not nvm, so load nvm and
+    # switch to the job's Node. That version must be installed: `nvm install 22`.
+    - export NVM_DIR="$HOME/.nvm"
+    - source "$NVM_DIR/nvm.sh" --no-use
+    - nvm use --silent "$NODE_VERSION"
+    - echo "node $(node --version), pnpm $(pnpm --version)"
+
+opengrep:
+  stage: scan
+  variables:
+    # Bump both together: the checksum is the SHA-256 of opengrep_osx_arm64 for
+    # that release. Keep the release the same as opengrep.yml's.
+    OPENGREP_VERSION: v1.30.2
+    OPENGREP_SHA256: f1aaa30b88959cb82522c4e1475816278a1f161f994509a518453c0455f9d24b
+  cache:
+    # The binary and the rules checkout are kept between pipelines. Both are
+    # checked before use: the binary against the checksum, the rules against the
+    # commit scripts/opengrep.mjs pins (it fetches them again if that moved).
+    key: opengrep
+    paths: [.ci-bin/, .opengrep-rules/]
+  script:
+    - |
+      if ! echo "${OPENGREP_SHA256}  .ci-bin/opengrep" | shasum -a 256 --check --status 2>/dev/null; then
+        mkdir -p .ci-bin
+        curl -fsSL -o .ci-bin/opengrep "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_osx_arm64"
+        echo "${OPENGREP_SHA256}  .ci-bin/opengrep" | shasum -a 256 --check --strict
+      fi
+    - chmod +x .ci-bin/opengrep
+    - export PATH="$PWD/.ci-bin:$PATH"
+    - opengrep --version
+    # The rule set (pinned to a commit) and scan options live in scripts/opengrep.mjs,
+    # shared with `pnpm opengrep`. It scans every project; any finding fails the job.
+    - node scripts/opengrep.mjs cli desktop web
+
+build-web:
+  stage: build
+  needs: []
+  script:
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/web build
+
+# Doesn't use build-web's output (the desktop export has its own distDir), but it
+# builds apps/web's source and bundles its data layer, so web's dependencies are
+# installed first: build-renderer.mjs exits if apps/web/node_modules is missing.
+build-desktop:
+  stage: build
+  needs: []
+  script:
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/desktop install --frozen-lockfile
+    - pnpm --dir apps/desktop build
+
+build-cli:
+  stage: build
+  needs: []
+  variables:
+    NODE_VERSION: "26"
+  script:
+    # The bundle includes apps/web's data layer, so its dependencies come first.
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/cli install --frozen-lockfile
+    - pnpm --dir apps/cli build
+    - node apps/cli/bin/composition.mjs --version
