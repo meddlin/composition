@@ -121,7 +121,7 @@ build-cli:
     - npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
     - echo "node $(node --version), pnpm $(pnpm --version)"
 
-# Node 24, which Electron bundles. On Node 22, better-sqlite3 has crashed the desktop's tests.
+# Node 24, as Electron bundles.
 .node-24:
   image: node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
 

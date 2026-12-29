@@ -44,9 +44,9 @@ pipeline.
 | `test-windows-cli` | Windows | The CLI tests again |
 
 These cover what GitHub's `unit-tests.yml` does, except its container smoke test. The
-suites run on Node 24 (the CLI's on 26): better-sqlite3 has crashed the desktop's tests on
-Node 22, on Linux and on the Mac. If they crash with `SIGSEGV` or `SIGABRT` on your
-machine, check `node --version` first.
+suites run on Node 24, the version Electron bundles, and the CLI's on 26. On the Mac, two of
+the desktop's test files crashed (`SIGSEGV`) on Node 22.13.1 and pass on 24, so if they
+crash on your machine, check `node --version` first.
 
 ### The Mac runner
 

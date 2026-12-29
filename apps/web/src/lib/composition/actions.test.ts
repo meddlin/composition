@@ -14,7 +14,9 @@ beforeEach(() => {
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Windows won't delete a folder with an open database in it.
+  (await import("./db")).closeDb();
   vi.unstubAllEnvs();
   fs.rmSync(home, { recursive: true, force: true });
 });

@@ -223,7 +223,7 @@ Every new `uses:` is pinned to a commit SHA (`pnpm lint:actions`, [AGENTS.md](..
    The **unit tests pass on Windows** too, and are required (`test-windows`, `test-windows-cli`), which settles
    W10. They found two bugs, both fixed: search could not read any PDF's text, and the CLI mangled the paths
    of files dragged into it. Tests that set `HOME` were also opening the real database on Windows
-   (`scripts/vitest-windows-home.mjs`). About 20 tests skip themselves there, mostly those that start a stand-in
+   (`apps/web/vitest.windows-home.mjs`). About 20 tests skip themselves there, mostly those that start a stand-in
    Meilisearch, so step 4's process handling still needs its own Windows check.
    Still not tried on Windows: the terminal app in a console and the desktop smoke test.
 1. **Hygiene.** `.gitattributes`; the Windows unit-test leg in `unit-tests.yml` as non-blocking; fix what
