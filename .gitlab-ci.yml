@@ -1,10 +1,11 @@
 # GitLab CI for meddlin/composition on the self-hosted GitLab
 # (https://gitlab.tail08e983.ts.net). See docs/deployment/gitlab.md.
 #
-# The instance's only runner is a shell executor on a Mac (tags: macos, arm64),
-# so jobs run straight on macOS as the runner's user: there is no `image:`, Node
-# comes from that user's nvm and pnpm from Homebrew. The jobs do what the GitHub
-# workflows opengrep.yml, build-apps.yml and build-cli.yml do.
+# Most jobs run on the Mac runner (tags: macos, arm64), a shell executor, so they
+# run straight on macOS as the runner's user: there is no `image:`, Node comes from
+# that user's nvm and pnpm from Homebrew. They do what the GitHub workflows
+# opengrep.yml, build-apps.yml and build-cli.yml do. The jobs at the end run on the
+# Windows runner (tag: windows), so a change that breaks Windows shows on its MR.
 
 workflow:
   rules:
@@ -103,3 +104,63 @@ build-cli:
     - pnpm --dir apps/cli install --frozen-lockfile
     - pnpm --dir apps/cli build
     - node apps/cli/bin/composition.mjs --version
+
+# ---------------------------------------------------------------- Windows
+#
+# The Windows runner is a shell executor on a Windows 11 x64 VM, so scripts are
+# PowerShell 7. It checks the exit code after each `script:` entry, not after each
+# line of a block: keep one program per entry. Node 22, the .NET 10 SDK and Git come
+# from the VM; anything else is fetched once into the builds folder's .tools.
+.windows:
+  stage: build
+  needs: []
+  tags: [windows]
+  timeout: 30 minutes
+  variables:
+    # Each app pins its own pnpm. pnpm 11 restarting itself as the web app's 12.x
+    # fails on Windows, so the version a job starts is the version that runs.
+    pnpm_config_pm_on_fail: ignore
+  before_script:
+    # The root's pinned pnpm, for the desktop app and the CLI, which pin the same one.
+    - $PnpmVersion = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+    - $PnpmDir = Join-Path $env:CI_BUILDS_DIR ".tools\$($PnpmVersion.Replace('@', '-'))"
+    - if (-not (Test-Path "$PnpmDir\node_modules\.bin\pnpm.cmd")) { npm install --prefix $PnpmDir --no-audit --no-fund $PnpmVersion }
+    - $env:PATH = "$PnpmDir\node_modules\.bin;$env:PATH"
+    - $WebPnpm = (Get-Content apps/web/package.json -Raw | ConvertFrom-Json).packageManager
+    - Write-Host "node $(node --version), pnpm $(pnpm --version), web $WebPnpm, dotnet $(dotnet --version)"
+    # Both jobs use the web app's data layer.
+    - npx --yes $WebPnpm --dir apps/web install --frozen-lockfile
+
+# The Electron desktop app and the terminal app, as build-desktop and build-cli do on
+# the Mac. It compiles them; there is no Windows installer yet (docs/windows-build-plan.md).
+build-windows:
+  extends: .windows
+  variables:
+    # The Node the CLI needs (it won't start on 22). Bump both together: the checksum is
+    # win-x64/node.exe in https://nodejs.org/dist/<version>/SHASUMS256.txt. Keep the
+    # version the same as apps/desktop/node.lock.json's.
+    CLI_NODE_VERSION: v26.12.0
+    CLI_NODE_SHA256: 1a14457b043fe82fd2fc027959595e91d138a8185c7ca6c02c15c16632b51aa4
+  script:
+    - pnpm --dir apps/desktop install --frozen-lockfile
+    - pnpm --dir apps/cli install --frozen-lockfile
+    - pnpm --dir apps/desktop build
+    - pnpm --dir apps/cli build
+    - $CliNode = Join-Path $env:CI_BUILDS_DIR ".tools\node-$env:CLI_NODE_VERSION\node.exe"
+    - |
+      if (-not (Test-Path $CliNode) -or (Get-FileHash $CliNode).Hash -ne $env:CLI_NODE_SHA256) {
+        New-Item -ItemType Directory -Force (Split-Path $CliNode) | Out-Null
+        $Download = "$CliNode.$env:CI_JOB_ID"
+        Invoke-WebRequest "https://nodejs.org/dist/$env:CLI_NODE_VERSION/win-x64/node.exe" -OutFile $Download
+        if ((Get-FileHash $Download).Hash -ne $env:CLI_NODE_SHA256) { Remove-Item $Download; throw "node.exe does not match CLI_NODE_SHA256" }
+        Move-Item -Force $Download $CliNode
+      }
+    - '& $CliNode apps/cli/bin/composition.mjs --version'
+
+# The native Windows app's .NET core: builds it, runs its tests, and checks it against
+# the desktop's real TypeScript data layer both ways (as windows-core.yml does).
+windows-core:
+  extends: .windows
+  script:
+    # Git's own bash.exe: the one on a bare PATH could be WSL's.
+    - '& "$env:ProgramFiles\Git\bin\bash.exe" apps/windows/scripts/conformance.sh "$env:CI_PROJECT_DIR\.windows-oracle"'

@@ -1,9 +1,10 @@
 # GitLab: the repository, its CI, and the mirror to GitHub
 
-The project also lives on the self-hosted GitLab, at
-<https://gitlab.tail08e983.ts.net/meddlin/composition> (private, project id 17). It was
-made on 2026-12-15 from GitHub's `main` and every tag. GitHub's other branches (open
-PRs and old work) were not copied.
+The project's main home is the self-hosted GitLab, at
+<https://gitlab.tail08e983.ts.net/meddlin/composition> (private, project id 17; decided
+2026-12-29). It was made on 2026-12-15 from GitHub's `main` and every tag, and the two
+were still level on 2026-12-29. GitHub's other branches (Dependabot's open PRs and old
+work) were not copied.
 
 To push to it from a clone:
 
@@ -23,14 +24,15 @@ so an MR's commits don't run twice.
 | `build-web` | Installs `apps/web` and runs `next build` | `build-apps.yml` |
 | `build-desktop` | Installs `apps/web` and `apps/desktop`, then `pnpm --dir apps/desktop build` | `build-apps.yml` |
 | `build-cli` | Installs `apps/web` and `apps/cli`, builds the bundle, checks `composition --version` | `build-cli.yml` |
+| `build-windows` | **On Windows:** the same as `build-desktop` and `build-cli`, in one job | None. GitHub only had the throwaway `windows-spike.yml` |
+| `windows-core` | **On Windows:** builds the native app's .NET core, runs its tests, and checks it against the desktop's data layer (`apps/windows/scripts/conformance.sh`) | `windows-core.yml`, its Windows leg |
 
 The build jobs don't wait for `opengrep`. A failed scan doesn't stop a build, and a
 failed build doesn't stop the scan.
 
-### The runner
+### The Mac runner
 
-The instance's only runner is a **shell executor on the MacBook** (tags `macos`,
-`arm64`; config in `~/.gitlab-runner/config.toml`, started by `brew services`). So:
+A **shell executor on the MacBook** (tags `macos`, `arm64`; config in `~/.gitlab-runner/config.toml`, started by `brew services`). So:
 
 - Jobs run straight on macOS as your user, in `~/gitlab-runner/builds`. There are no
   containers. Every job carries `tags: [macos, arm64]`, because the runner won't take
@@ -57,17 +59,39 @@ The instance's only runner is a **shell executor on the MacBook** (tags `macos`,
   parallel ranged `curl` requests, because the CDN slows each connection, not the
   whole transfer. Each file was checked against its published SHA-256 before it
   went in place.
-- `concurrent = 1`, so a pipeline's four jobs run one after another. Raise
+- `concurrent = 1`, so a pipeline's four Mac jobs run one after another. Raise
   `concurrent` in the runner config to run them side by side.
 - Anyone who can open an MR here can run code on the Mac. That's fine while the
   project is private and only you push. Don't open it to forks or other people
   without moving the jobs to a runner that isn't your laptop.
 
+### The Windows runner
+
+A **shell executor on a Windows 11 x64 VM** (`WINVM`, tag `windows`), added 2026-12-29.
+Its jobs share the hidden `.windows` job in `.gitlab-ci.yml`.
+
+- **What the VM must have:** Node 22 (22.13 or later), a .NET 10 SDK that satisfies
+  `apps/windows/global.json`, Git for Windows, and PowerShell 7. All were there on
+  2026-12-29.
+- **What the jobs fetch for themselves**, once, into `C:\GitLab-Runner\builds\.tools`:
+  the root's pinned pnpm, and the Node 26 `node.exe` that the CLI needs, checked against
+  a SHA-256. To move that Node, change `CLI_NODE_VERSION` and `CLI_NODE_SHA256` together.
+- **pnpm.** `apps/web` pins another pnpm than the other apps. pnpm 11 can't restart
+  itself as that version on Windows, so the jobs install `apps/web` with its own pnpm
+  through `npx` and set `pnpm_config_pm_on_fail=ignore` to stop the switching.
+- **PowerShell only checks the exit code after each `script:` entry**, not after each line
+  of a multi-line block. Put one program in each entry, or a failure can go unseen.
+- **Jobs run as `NT AUTHORITY\SYSTEM`**, with full control of the VM. As with the Mac,
+  that's fine only while you're the one person who can open an MR.
+- **What a green pipeline means:** the desktop app and the CLI compile on Windows, and the
+  native core works there. It doesn't make an installer or start the desktop app; that's
+  steps 2 to 5 of the [Windows build plan](../windows-build-plan.md). The core's two
+  search tests are skipped, as on GitHub, because the job has no Meilisearch.
+
 ### Not on GitLab (yet)
 
 These still run only on GitHub Actions: unit tests (`unit-tests.yml`), desktop
-packaging, the iOS, Android and Windows core checks, the stress tests, and the desktop
-release (`release-desktop.yml`, which runs when a `desktop-v*` tag reaches GitHub).
+packaging, the iOS and Android core checks, the stress tests, and the desktop release (`release-desktop.yml`, which runs when a `desktop-v*` tag reaches GitHub).
 
 To stop an MR from merging while its pipeline fails, turn on **Settings › Merge
 requests › Merge checks › Pipelines must succeed**.

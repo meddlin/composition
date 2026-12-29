@@ -215,6 +215,12 @@ Every new `uses:` is pinned to a commit SHA (`pnpm lint:actions`, [AGENTS.md](..
 
    The second run splits the installs, installs web through `npx pnpm@12.8.1`, probes the switching
    settings, and adds a spawn workaround for the desktop build.
+
+   *On GitLab's Windows runner (2026-12-29):* the desktop app and the CLI both **build on Windows**, on every
+   merge request (`build-windows`, [gitlab.md](deployment/gitlab.md#the-windows-runner)). It took two fixes:
+   `build-renderer.mjs` and `collect-licenses.mjs` no longer need a `pnpm.exe`, and pnpm's version switch is
+   turned off with `pnpm_config_pm_on_fail=ignore` (the older setting the spike tried does nothing in pnpm 11).
+   Still not tried on Windows: the terminal app in a console, the desktop smoke test and the unit tests.
 1. **Hygiene.** `.gitattributes`; the Windows unit-test leg in `unit-tests.yml` as non-blocking; fix what
    it finds, then make it required. Needs only `main`.
 2. **Fetch and lock.** `win-x64` entries in `meilisearch.lock.json` and `node.lock.json`; validators

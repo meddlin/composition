@@ -71,30 +71,36 @@ else warnings.push("Node.js's LICENSE was not found: run `pnpm fetch:node` befor
 
 // ---- JavaScript dependencies
 function closure(projectDir, roots) {
+  // On Windows pnpm is a .cmd file, which only a shell can start. Safe: the command and arguments are all fixed text.
+  // nosemgrep: spawn-shell-true
   const result = spawnSync(
     "pnpm",
     ["list", "--prod", "--json", "--depth", "Infinity", "--no-optional"],
-    { cwd: projectDir, encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 },
+    { cwd: projectDir, encoding: "utf-8", maxBuffer: 256 * 1024 * 1024, shell: process.platform === "win32" },
   );
-  if (result.status !== 0) throw new Error(`pnpm list failed in ${projectDir}: ${result.stderr}`);
+  if (result.status !== 0) throw new Error(`pnpm list failed in ${projectDir}: ${result.error?.message ?? (result.stderr || result.stdout)}`);
   const [project] = JSON.parse(result.stdout);
-  const found = new Map();
-  const walk = (dependencies) => {
+  // pnpm lists a repeated package's own dependencies only once, wherever it met it first (the other places say
+  // `deduped`), which can be under a package that isn't one of `roots`. So find where each is spelled out, then walk.
+  const expanded = new Map();
+  const index = (dependencies) => {
     for (const [name, info] of Object.entries(dependencies ?? {})) {
-      const key = `${name}@${info.version}`;
-      if (found.has(key)) continue;
-      found.set(key, info.path);
-      walk(info.dependencies);
+      if (info.dependencies) expanded.set(`${name}@${info.version}`, info.dependencies);
+      index(info.dependencies);
     }
+  };
+  index(project.dependencies);
+  const found = new Map();
+  const walk = (name, info) => {
+    const key = `${name}@${info.version}`;
+    if (found.has(key)) return;
+    found.set(key, info.path);
+    for (const [child, childInfo] of Object.entries(expanded.get(key) ?? {})) walk(child, childInfo);
   };
   for (const root of roots) {
     const info = project.dependencies?.[root];
-    if (!info) {
-      warnings.push(`${root} is not a production dependency of ${path.basename(projectDir)}`);
-      continue;
-    }
-    found.set(`${root}@${info.version}`, info.path);
-    walk(info.dependencies);
+    if (info) walk(root, info);
+    else warnings.push(`${root} is not a production dependency of ${path.basename(projectDir)}`);
   }
   return found;
 }
