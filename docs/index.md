@@ -20,6 +20,8 @@ See [desktop-build-and-release.md](desktop-build-and-release.md) for the step-by
 See [deployment/manual-build-release.md](deployment/manual-build-release.md) for getting an Apple
 certificate and notarization key, and producing a signed, notarized desktop build by hand.
 
+See [deployment/gitlab.md](deployment/gitlab.md) for the self-hosted GitLab, the project's main home: its merge-request CI (Opengrep and the builds) on the Mac and Windows runners, and how to set up the push mirror to GitHub.
+
 See [product-builds.md](product-builds.md) for which database each product (CLI, web,
 desktop) uses today and is meant to use later.
 

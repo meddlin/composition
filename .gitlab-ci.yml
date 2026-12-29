@@ -1,0 +1,166 @@
+# GitLab CI for meddlin/composition on the self-hosted GitLab
+# (https://gitlab.tail08e983.ts.net). See docs/deployment/gitlab.md.
+#
+# Most jobs run on the Mac runner (tags: macos, arm64), a shell executor, so they
+# run straight on macOS as the runner's user: there is no `image:`, Node comes from
+# that user's nvm and pnpm from Homebrew. They do what the GitHub workflows
+# opengrep.yml, build-apps.yml and build-cli.yml do. The jobs at the end run on the
+# Windows runner (tag: windows), so a change that breaks Windows shows on its MR.
+
+workflow:
+  rules:
+    # Every merge request, and "Run pipeline" by hand. A plain branch push runs
+    # nothing, so an MR's commits don't also get a branch pipeline.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  auto_cancel:
+    on_new_commit: interruptible
+
+stages:
+  - scan
+  - build
+
+variables:
+  # The Node major a job runs on; jobs that need another one set their own.
+  NODE_VERSION: "22"
+  # The runner starts under launchd with no locale, and Opengrep's bundled
+  # Python then reads its UTF-8 rule files as ASCII and crashes.
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+default:
+  tags: [macos, arm64]
+  interruptible: true
+  timeout: 20 minutes
+  before_script:
+    # The runner's launchd PATH has Homebrew (pnpm) but not nvm, so load nvm and
+    # switch to the job's Node. That version must be installed: `nvm install 22`.
+    - export NVM_DIR="$HOME/.nvm"
+    - source "$NVM_DIR/nvm.sh" --no-use
+    - nvm use --silent "$NODE_VERSION"
+    - echo "node $(node --version), pnpm $(pnpm --version)"
+
+opengrep:
+  stage: scan
+  # Room for the first download of a release on this runner: GitHub's release
+  # CDN can be very slow (seen at ~15 KB/s for the 47 MB binary).
+  timeout: 45 minutes
+  variables:
+    # Bump both together: the checksum is the SHA-256 of opengrep_osx_arm64 for
+    # that release. Keep the release the same as opengrep.yml's.
+    OPENGREP_VERSION: v1.30.2
+    OPENGREP_SHA256: f1aaa30b88959cb82522c4e1475816278a1f161f994509a518453c0455f9d24b
+  cache:
+    # The rules checkout. scripts/opengrep.mjs fetches it again if the commit it
+    # pins has moved.
+    key: opengrep-rules
+    paths: [.opengrep-rules/]
+  script:
+    # One copy of the binary per runner and release, shared by every pipeline,
+    # downloaded only when missing and checked against the checksum every run.
+    - OPENGREP_DIR="$CI_BUILDS_DIR/.tools/opengrep/$OPENGREP_VERSION"
+    - |
+      if ! echo "${OPENGREP_SHA256}  ${OPENGREP_DIR}/opengrep" | shasum -a 256 --check --status 2>/dev/null; then
+        mkdir -p "$OPENGREP_DIR"
+        tmp="$OPENGREP_DIR/opengrep.$CI_JOB_ID"
+        # --retry-all-errors: the CDN has dropped this download mid-stream (curl 92).
+        curl -fsSL --retry 3 --retry-all-errors -o "$tmp" "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_osx_arm64" || { rm -f "$tmp"; exit 1; }
+        echo "${OPENGREP_SHA256}  ${tmp}" | shasum -a 256 --check --strict || { rm -f "$tmp"; exit 1; }
+        chmod +x "$tmp"
+        mv -f "$tmp" "$OPENGREP_DIR/opengrep"
+      fi
+    - export PATH="$OPENGREP_DIR:$PATH"
+    - opengrep --version
+    # The rule set (pinned to a commit) and scan options live in scripts/opengrep.mjs,
+    # shared with `pnpm opengrep`. It scans every project; any finding fails the job.
+    - node scripts/opengrep.mjs cli desktop web
+
+build-web:
+  stage: build
+  needs: []
+  script:
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/web build
+
+# Doesn't use build-web's output (the desktop export has its own distDir), but it
+# builds apps/web's source and bundles its data layer, so web's dependencies are
+# installed first: build-renderer.mjs exits if apps/web/node_modules is missing.
+build-desktop:
+  stage: build
+  needs: []
+  script:
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/desktop install --frozen-lockfile
+    - pnpm --dir apps/desktop build
+
+build-cli:
+  stage: build
+  needs: []
+  variables:
+    NODE_VERSION: "26"
+  script:
+    # The bundle includes apps/web's data layer, so its dependencies come first.
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/cli install --frozen-lockfile
+    - pnpm --dir apps/cli build
+    - node apps/cli/bin/composition.mjs --version
+
+# ---------------------------------------------------------------- Windows
+#
+# The Windows runner is a shell executor on a Windows 11 x64 VM, so scripts are
+# PowerShell 7. It checks the exit code after each `script:` entry, not after each
+# line of a block: keep one program per entry. Node 22, the .NET 10 SDK and Git come
+# from the VM; anything else is fetched once into the builds folder's .tools.
+.windows:
+  stage: build
+  needs: []
+  tags: [windows]
+  timeout: 30 minutes
+  variables:
+    # Each app pins its own pnpm. pnpm 11 restarting itself as the web app's 12.x
+    # fails on Windows, so the version a job starts is the version that runs.
+    pnpm_config_pm_on_fail: ignore
+  before_script:
+    # The root's pinned pnpm, for the desktop app and the CLI, which pin the same one.
+    - $PnpmVersion = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+    - $PnpmDir = Join-Path $env:CI_BUILDS_DIR ".tools\$($PnpmVersion.Replace('@', '-'))"
+    - if (-not (Test-Path "$PnpmDir\node_modules\.bin\pnpm.cmd")) { npm install --prefix $PnpmDir --no-audit --no-fund $PnpmVersion }
+    - $env:PATH = "$PnpmDir\node_modules\.bin;$env:PATH"
+    - $WebPnpm = (Get-Content apps/web/package.json -Raw | ConvertFrom-Json).packageManager
+    - Write-Host "node $(node --version), pnpm $(pnpm --version), web $WebPnpm, dotnet $(dotnet --version)"
+    # Both jobs use the web app's data layer.
+    - npx --yes $WebPnpm --dir apps/web install --frozen-lockfile
+
+# The Electron desktop app and the terminal app, as build-desktop and build-cli do on
+# the Mac. It compiles them; there is no Windows installer yet (docs/windows-build-plan.md).
+build-windows:
+  extends: .windows
+  variables:
+    # The Node the CLI needs (it won't start on 22). Bump both together: the checksum is
+    # win-x64/node.exe in https://nodejs.org/dist/<version>/SHASUMS256.txt. Keep the
+    # version the same as apps/desktop/node.lock.json's.
+    CLI_NODE_VERSION: v26.12.0
+    CLI_NODE_SHA256: 1a14457b043fe82fd2fc027959595e91d138a8185c7ca6c02c15c16632b51aa4
+  script:
+    - pnpm --dir apps/desktop install --frozen-lockfile
+    - pnpm --dir apps/cli install --frozen-lockfile
+    - pnpm --dir apps/desktop build
+    - pnpm --dir apps/cli build
+    - $CliNode = Join-Path $env:CI_BUILDS_DIR ".tools\node-$env:CLI_NODE_VERSION\node.exe"
+    - |
+      if (-not (Test-Path $CliNode) -or (Get-FileHash $CliNode).Hash -ne $env:CLI_NODE_SHA256) {
+        New-Item -ItemType Directory -Force (Split-Path $CliNode) | Out-Null
+        $Download = "$CliNode.$env:CI_JOB_ID"
+        Invoke-WebRequest "https://nodejs.org/dist/$env:CLI_NODE_VERSION/win-x64/node.exe" -OutFile $Download
+        if ((Get-FileHash $Download).Hash -ne $env:CLI_NODE_SHA256) { Remove-Item $Download; throw "node.exe does not match CLI_NODE_SHA256" }
+        Move-Item -Force $Download $CliNode
+      }
+    - '& $CliNode apps/cli/bin/composition.mjs --version'
+
+# The native Windows app's .NET core: builds it, runs its tests, and checks it against
+# the desktop's real TypeScript data layer both ways (as windows-core.yml does).
+windows-core:
+  extends: .windows
+  script:
+    # Git's own bash.exe: the one on a bare PATH could be WSL's.
+    - '& "$env:ProgramFiles\Git\bin\bash.exe" apps/windows/scripts/conformance.sh "$env:CI_PROJECT_DIR\.windows-oracle"'

@@ -15,22 +15,23 @@ if (!fs.existsSync(path.join(webDir, "node_modules"))) {
   process.exit(1);
 }
 
+// Each step runs its script with this Node rather than through `pnpm`: on Windows pnpm is a .cmd file, which
+// spawn can't start without a shell.
+const run = (args, env = process.env) => {
+  const result = spawnSync(process.execPath, args, { cwd: webDir, stdio: "inherit", env });
+  if (result.error) console.error(result.error.message);
+  if (result.status !== 0) process.exit(result.status ?? 1);
+};
+
 // The draw.io editor lives in the web app's public/ folder, so the export carries it (to dist/renderer/drawio,
 // served at app://drawio/). A no-op when it is already there and matches drawio.lock.json.
-const fetchDrawio = spawnSync("pnpm", ["run", "fetch:drawio"], { cwd: webDir, stdio: "inherit" });
-if (fetchDrawio.status !== 0) process.exit(fetchDrawio.status ?? 1);
+run(["scripts/fetch-drawio.mjs"]);
 
 // pdf.js's worker and assets are served from public/ too (app://composition/pdfjs/), copied from the pinned package.
-const copyPdfjs = spawnSync("pnpm", ["run", "copy:pdfjs"], { cwd: webDir, stdio: "inherit" });
-if (copyPdfjs.status !== 0) process.exit(copyPdfjs.status ?? 1);
+run(["scripts/copy-pdfjs.mjs"]);
 
 fs.rmSync(exportDir, { recursive: true, force: true });
-const build = spawnSync("pnpm", ["exec", "next", "build"], {
-  cwd: webDir,
-  stdio: "inherit",
-  env: { ...process.env, COMPOSITION_TARGET: "desktop" },
-});
-if (build.status !== 0) process.exit(build.status ?? 1);
+run(["node_modules/next/dist/bin/next", "build"], { ...process.env, COMPOSITION_TARGET: "desktop" });
 
 if (!fs.existsSync(path.join(exportDir, "index.html"))) {
   console.error(`Expected a static export at ${exportDir}, but index.html is missing.`);

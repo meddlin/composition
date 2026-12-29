@@ -32,7 +32,8 @@ apps/windows/scripts/conformance.sh
 ```
 
 `COMPOSITION_MEILI_BIN=<path to meilisearch>` also runs the search sidecar tests. `dotnet test apps/windows/Composition.slnx` alone runs the
-tests that need no oracle files. CI runs the same script on Linux, macOS and Windows ([windows-core.yml](../../.github/workflows/windows-core.yml)).
+tests that need no oracle files. CI runs the same script: on GitLab's Windows runner for every merge request (`windows-core` in
+[.gitlab-ci.yml](../../.gitlab-ci.yml)), and on GitHub on Linux, macOS and Windows ([windows-core.yml](../../.github/workflows/windows-core.yml)).
 
 ## Rules
 
