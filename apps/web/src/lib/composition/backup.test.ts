@@ -98,7 +98,7 @@ describe("createBackup", () => {
     const { service, image } = await populate();
     const { file } = await service.createBackup(backups);
 
-    const names = execFileSync("tar", ["-tzf", file!], { encoding: "utf-8" }).trim().split("\n").sort();
+    const names = execFileSync("tar", ["-tzf", file!], { encoding: "utf-8" }).trim().split(/\r?\n/).sort();
 
     expect(names.slice(0, 4)).toEqual(["app_data/" + image.name, "attachments/" + names[1].slice("attachments/".length), "composition-backup.json", "composition.db"]);
     expect(names[1]).toMatch(/^attachments\/[0-9a-f]{12}-Quarterly_report\.pdf$/);

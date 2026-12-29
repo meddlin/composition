@@ -28,7 +28,25 @@ so an MR's commits don't run twice.
 | `windows-core` | **On Windows:** builds the native app's .NET core, runs its tests, and checks it against the desktop's data layer (`apps/windows/scripts/conformance.sh`) | `windows-core.yml`, its Windows leg |
 
 The build jobs don't wait for `opengrep`. A failed scan doesn't stop a build, and a
-failed build doesn't stop the scan.
+failed build doesn't stop the scan. The tests don't wait for either.
+
+The unit tests run in jobs of their own, next to each other. Any failure fails the
+pipeline.
+
+| Job | Runner | What it tests |
+| --- | --- | --- |
+| `test-scripts` | Linux | The repo's scripts, and that GitHub Actions are pinned (`pnpm lint:actions`) |
+| `test-web` | Linux | `apps/web` |
+| `test-desktop` | Linux | `apps/desktop`, with its typecheck |
+| `test-cli` | Linux | `apps/cli`, with its typecheck |
+| `test-sync-server` | Linux | `apps/sync-server`, with its typecheck |
+| `test-windows` | Windows | The scripts, web and desktop tests again |
+| `test-windows-cli` | Windows | The CLI tests again |
+
+These cover what GitHub's `unit-tests.yml` does, except its container smoke test. The
+suites run on Node 24 (the CLI's on 26): better-sqlite3 has crashed the desktop's tests on
+Node 22, on Linux and on the Mac. If they crash with `SIGSEGV` or `SIGABRT` on your
+machine, check `node --version` first.
 
 ### The Mac runner
 
@@ -65,6 +83,13 @@ A **shell executor on the MacBook** (tags `macos`, `arm64`; config in `~/.gitlab
   project is private and only you push. Don't open it to forks or other people
   without moving the jobs to a runner that isn't your laptop.
 
+### The Linux runner
+
+A **Docker executor on the GitLab server** (tags `linux`, `docker`). Each job runs as root in
+a fresh container, and several run at once. The images are the official `node` ones, pinned
+by digest in `.gitlab-ci.yml`. Jobs can't use Docker themselves, so nothing that builds or
+starts a container can run there.
+
 ### The Windows runner
 
 A **shell executor on a Windows 11 x64 VM** (`WINVM`, tag `windows`), added 2026-12-29.
@@ -74,8 +99,9 @@ Its jobs share the hidden `.windows` job in `.gitlab-ci.yml`.
   `apps/windows/global.json`, Git for Windows, and PowerShell 7. All were there on
   2026-12-29.
 - **What the jobs fetch for themselves**, once, into `C:\GitLab-Runner\builds\.tools`:
-  the root's pinned pnpm, and the Node 26 `node.exe` that the CLI needs, checked against
-  a SHA-256. To move that Node, change `CLI_NODE_VERSION` and `CLI_NODE_SHA256` together.
+  the root's pinned pnpm, and the `node.exe` of Node 24 (for the tests) and Node 26 (for the
+  CLI), checked against a SHA-256. To move one, change its version and checksum together, in
+  `.windows-node-24` or `.windows-node-26`.
 - **pnpm.** `apps/web` pins another pnpm than the other apps. pnpm 11 can't restart
   itself as that version on Windows, so the jobs install `apps/web` with its own pnpm
   through `npx` and set `pnpm_config_pm_on_fail=ignore` to stop the switching.
@@ -83,15 +109,19 @@ Its jobs share the hidden `.windows` job in `.gitlab-ci.yml`.
   of a multi-line block. Put one program in each entry, or a failure can go unseen.
 - **Jobs run as `NT AUTHORITY\SYSTEM`**, with full control of the VM. As with the Mac,
   that's fine only while you're the one person who can open an MR.
-- **What a green pipeline means:** the desktop app and the CLI compile on Windows, and the
-  native core works there. It doesn't make an installer or start the desktop app; that's
+- **Tests that skip themselves on Windows** are about things it doesn't have: Unix file modes,
+  the `composition` link in a Unix bin folder, and a stand-in Meilisearch that is a script
+  with a `#!` line. So starting and stopping the search server isn't tested there.
+- **What a green pipeline means:** the desktop app and the CLI compile on Windows, their
+  unit tests pass there, and the native core works. It doesn't make an installer or start the desktop app; that's
   steps 2 to 5 of the [Windows build plan](../windows-build-plan.md). The core's two
   search tests are skipped, as on GitHub, because the job has no Meilisearch.
 
 ### Not on GitLab (yet)
 
-These still run only on GitHub Actions: unit tests (`unit-tests.yml`), desktop
-packaging, the iOS and Android core checks, the stress tests, and the desktop release (`release-desktop.yml`, which runs when a `desktop-v*` tag reaches GitHub).
+These still run only on GitHub Actions: the sync server's container smoke test (in
+`unit-tests.yml`), desktop packaging, the iOS and Android core checks, the stress tests, and
+the desktop release (`release-desktop.yml`, which runs when a `desktop-v*` tag reaches GitHub).
 
 To stop an MR from merging while its pipeline fails, turn on **Settings › Merge
 requests › Merge checks › Pipelines must succeed**.

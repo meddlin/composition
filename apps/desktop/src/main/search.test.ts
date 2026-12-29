@@ -51,12 +51,14 @@ describe("resolveMeiliBinary", () => {
   });
 
   it("searches PATH in order during development", () => {
+    const first = path.join("/opt/homebrew/bin", "meilisearch");
+    const second = path.join("/usr/local/bin", "meilisearch");
     const result = resolveMeiliBinary({
       ...base,
       env: { PATH: ["", "/opt/homebrew/bin", "/usr/local/bin"].join(path.delimiter) },
-      isExecutable: (f) => f === "/opt/homebrew/bin/meilisearch" || f === "/usr/local/bin/meilisearch",
+      isExecutable: (f) => f === first || f === second,
     });
-    expect(result).toBe("/opt/homebrew/bin/meilisearch");
+    expect(result).toBe(first);
   });
 
   it("looks for meilisearch.exe on Windows", () => {

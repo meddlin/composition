@@ -17,6 +17,9 @@ http.createServer((req, res) => { res.statusCode = req.url === "/health" ? 200 :
 setInterval(() => {}, 1000);
 `;
 
+// The stand-in is a script with a #! line, which Windows cannot start as a program.
+const itWithServer = it.skipIf(process.platform === "win32");
+
 let home: string;
 let dataDir: string;
 let runtime: Runtime | null;
@@ -47,7 +50,7 @@ afterEach(async () => {
 });
 
 describe("startRuntime", () => {
-  it("starts Meilisearch in the data directory and stops it on stop()", async () => {
+  itWithServer("starts Meilisearch in the data directory and stops it on stop()", async () => {
     runtime = await startRuntime({ home });
     const pidFile = path.join(dataDir, "meili.pid");
     const pid = Number(fs.readFileSync(pidFile, "utf-8"));
@@ -72,7 +75,7 @@ describe("startRuntime", () => {
     expect(result.error).toMatch(/Meilisearch binary wasn't found/);
   });
 
-  it("imports the Python CLI's settings on first run", async () => {
+  itWithServer("imports the Python CLI's settings on first run", async () => {
     fs.rmSync(process.env.COMPOSITION_SETTINGS_PATH!);
     const legacyDir = path.join(home, ".composition");
     fs.mkdirSync(legacyDir);
@@ -108,7 +111,7 @@ describe("data location shared with the desktop app", () => {
     expect(process.env.COMPOSITION_SHARED_LOCATION_PATH).toBe(path.join(home, ".composition-location.json"));
   });
 
-  it("opens the location the desktop app agreed on, not its own setting", async () => {
+  itWithServer("opens the location the desktop app agreed on, not its own setting", async () => {
     const desktopDir = path.join(home, "desktop-data");
     fs.writeFileSync(sharedFile(), JSON.stringify({ appDataDir: desktopDir }));
 
@@ -137,7 +140,7 @@ describe("data location shared with the desktop app", () => {
     expect(JSON.parse(fs.readFileSync(sharedFile(), "utf-8"))).toEqual({ appDataDir: newDir });
   });
 
-  it("does not tell the desktop app about a move that was put back", async () => {
+  itWithServer("does not tell the desktop app about a move that was put back", async () => {
     runtime = await startRuntime({ home });
     const blocked = path.join(home, "blocked");
     fs.mkdirSync(blocked);
@@ -150,7 +153,7 @@ describe("data location shared with the desktop app", () => {
 });
 
 describe("moveDataLocation", () => {
-  it("moves the database and search data, then reopens both at the new location", async () => {
+  itWithServer("moves the database and search data, then reopens both at the new location", async () => {
     runtime = await startRuntime({ home });
     const note = await service.createNote("Moved note");
     const newDir = path.join(home, "new-data");
@@ -165,7 +168,7 @@ describe("moveDataLocation", () => {
     expect(fs.existsSync(path.join(dataDir, "meili.pid"))).toBe(false);
   });
 
-  it("puts everything back and keeps working when the move is refused", async () => {
+  itWithServer("puts everything back and keeps working when the move is refused", async () => {
     runtime = await startRuntime({ home });
     await service.createNote("Stays put");
     const blocked = path.join(home, "blocked");

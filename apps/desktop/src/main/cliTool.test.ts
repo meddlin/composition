@@ -4,6 +4,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chooseDirectory, COMMAND_NAME, inspect, install, isOnPath, launcherPath, linkDirectories, locationProblem, uninstall } from "./cliTool";
 
+// The command is a link in a Unix bin folder; Windows will get its own way (docs/windows-build-plan.md, W3).
+const onWindows = process.platform === "win32";
+// Root can write to a read-only folder, and a CI container runs as root.
+const ignoresFolderModes = onWindows || process.getuid?.() === 0;
+
 let root: string;
 let launcher: string;
 let writable: string;
@@ -40,7 +45,7 @@ describe("install", () => {
     expect(result).toEqual({ ok: true, link: path.join(home, ".local", "bin", COMMAND_NAME), alreadyInstalled: false });
   });
 
-  it("skips a directory that exists but can't be written", () => {
+  it.skipIf(ignoresFolderModes)("skips a directory that exists but can't be written", () => {
     const readOnly = path.join(root, "readonly");
     fs.mkdirSync(readOnly, { mode: 0o555 });
 
@@ -121,11 +126,11 @@ describe("inspect", () => {
 });
 
 describe("helpers", () => {
-  it("lists Homebrew's directory, /usr/local/bin, then ~/.local/bin", () => {
+  it.skipIf(onWindows)("lists Homebrew's directory, /usr/local/bin, then ~/.local/bin", () => {
     expect(linkDirectories("/Users/me")).toEqual(["/opt/homebrew/bin", "/usr/local/bin", "/Users/me/.local/bin"]);
   });
 
-  it("checks a directory against a PATH string", () => {
+  it.skipIf(onWindows)("checks a directory against a PATH string", () => {
     expect(isOnPath("/a", "/b:/a:/c")).toBe(true);
     expect(isOnPath("/a", "/b:/ab")).toBe(false);
   });

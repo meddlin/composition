@@ -220,7 +220,12 @@ Every new `uses:` is pinned to a commit SHA (`pnpm lint:actions`, [AGENTS.md](..
    merge request (`build-windows`, [gitlab.md](deployment/gitlab.md#the-windows-runner)). It took two fixes:
    `build-renderer.mjs` and `collect-licenses.mjs` no longer need a `pnpm.exe`, and pnpm's version switch is
    turned off with `pnpm_config_pm_on_fail=ignore` (the older setting the spike tried does nothing in pnpm 11).
-   Still not tried on Windows: the terminal app in a console, the desktop smoke test and the unit tests.
+   The **unit tests pass on Windows** too, and are required (`test-windows`, `test-windows-cli`), which settles
+   W10. They found two bugs, both fixed: search could not read any PDF's text, and the CLI mangled the paths
+   of files dragged into it. Tests that set `HOME` were also opening the real database on Windows
+   (`scripts/vitest-windows-home.mjs`). About 20 tests skip themselves there, mostly those that start a stand-in
+   Meilisearch, so step 4's process handling still needs its own Windows check.
+   Still not tried on Windows: the terminal app in a console and the desktop smoke test.
 1. **Hygiene.** `.gitattributes`; the Windows unit-test leg in `unit-tests.yml` as non-blocking; fix what
    it finds, then make it required. Needs only `main`.
 2. **Fetch and lock.** `win-x64` entries in `meilisearch.lock.json` and `node.lock.json`; validators

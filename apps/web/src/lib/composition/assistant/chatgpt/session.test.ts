@@ -58,7 +58,8 @@ describe("sign-in", () => {
     await settle(() => session.status().state === "signed-in");
     expect(session.status()).toEqual({ state: "signed-in", email: "me@example.com" });
     expect(readCredentials(file)).toMatchObject({ clientId: "oaiapp_new", accessToken: "access-1", refreshToken: "refresh-1", expiresAt: 1000 + 3_600_000 });
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    // Windows has no owner-only mode; there the folder's own permissions protect the file.
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it("is pending until the browser comes back", async () => {

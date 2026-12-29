@@ -29,7 +29,7 @@ test("finds only security rule directories under the configured roots", () => {
       mkdirSync(join(rules, dir), { recursive: true });
     }
     assert.deepEqual(
-      findSecurityRuleDirs(rules).map((dir) => dir.slice(rules.length + 1)),
+      findSecurityRuleDirs(rules).map((dir) => dir.slice(rules.length + 1).replaceAll("\\", "/")),
       ["javascript/express/security", "javascript/lang/security", "yaml/github-actions/security"],
     );
   } finally {

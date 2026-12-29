@@ -19,6 +19,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.ts"],
+    setupFiles: ["../../scripts/vitest-windows-home.mjs"],
     // Meilisearch and terminal-rendering tests spawn real processes and wait on workers.
     testTimeout: 20_000,
   },

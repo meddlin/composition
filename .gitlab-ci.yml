@@ -1,11 +1,12 @@
 # GitLab CI for meddlin/composition on the self-hosted GitLab
 # (https://gitlab.tail08e983.ts.net). See docs/deployment/gitlab.md.
 #
-# Most jobs run on the Mac runner (tags: macos, arm64), a shell executor, so they
+# The scan and the builds run on the Mac runner (tags: macos, arm64), a shell executor, so they
 # run straight on macOS as the runner's user: there is no `image:`, Node comes from
 # that user's nvm and pnpm from Homebrew. They do what the GitHub workflows
-# opengrep.yml, build-apps.yml and build-cli.yml do. The jobs at the end run on the
-# Windows runner (tag: windows), so a change that breaks Windows shows on its MR.
+# opengrep.yml, build-apps.yml and build-cli.yml do. The unit tests run in containers
+# on the Linux runner (tags: linux, docker), and the jobs at the end on the Windows runner
+# (tag: windows), so a change that breaks Windows shows on its MR.
 
 workflow:
   rules:
@@ -19,6 +20,7 @@ workflow:
 stages:
   - scan
   - build
+  - test
 
 variables:
   # The Node major a job runs on; jobs that need another one set their own.
@@ -105,6 +107,60 @@ build-cli:
     - pnpm --dir apps/cli build
     - node apps/cli/bin/composition.mjs --version
 
+# ---------------------------------------------------------------- Unit tests
+#
+# The Linux runner (tags: linux, docker) runs each job in a fresh container, as GitHub's
+# unit-tests.yml does. The images are pinned by digest: tags move.
+.linux-tests:
+  stage: test
+  needs: []
+  tags: [linux, docker]
+  timeout: 15 minutes
+  before_script:
+    # The root's pinned pnpm; it switches to the web app's own version there by itself.
+    - npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
+    - echo "node $(node --version), pnpm $(pnpm --version)"
+
+# Node 24, which Electron bundles. On Node 22, better-sqlite3 has crashed the desktop's tests.
+.node-24:
+  image: node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+
+test-scripts:
+  extends: [.linux-tests, .node-24]
+  script:
+    - pnpm run lint:actions
+    - pnpm run test:scripts
+
+test-web:
+  extends: [.linux-tests, .node-24]
+  script:
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/web test
+
+test-desktop:
+  extends: [.linux-tests, .node-24]
+  script:
+    # It bundles code from apps/web, so the web app's dependencies come first (and for the CLI below).
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/desktop install --frozen-lockfile
+    - pnpm run test:desktop
+
+test-cli:
+  extends: .linux-tests
+  image: node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
+  script:
+    - pnpm --dir apps/web install --frozen-lockfile
+    - pnpm --dir apps/cli install --frozen-lockfile
+    - pnpm --dir apps/cli typecheck
+    - pnpm --dir apps/cli test
+
+test-sync-server:
+  extends: [.linux-tests, .node-24]
+  script:
+    - pnpm --dir apps/sync-server install --frozen-lockfile
+    - pnpm --dir apps/sync-server typecheck
+    - pnpm --dir apps/sync-server test
+
 # ---------------------------------------------------------------- Windows
 #
 # The Windows runner is a shell executor on a Windows 11 x64 VM, so scripts are
@@ -131,31 +187,46 @@ build-cli:
     # Both jobs use the web app's data layer.
     - npx --yes $WebPnpm --dir apps/web install --frozen-lockfile
 
+# Puts another Node than the VM's first on PATH: the bare node.exe of a release, downloaded
+# once per version and checked against its checksum every time.
+.windows-node:
+  script:
+    - |
+      $NodeDir = Join-Path $env:CI_BUILDS_DIR ".tools\node-$env:WINDOWS_NODE_VERSION"
+      if (-not (Test-Path "$NodeDir\node.exe") -or (Get-FileHash "$NodeDir\node.exe").Hash -ne $env:WINDOWS_NODE_SHA256) {
+        New-Item -ItemType Directory -Force $NodeDir | Out-Null
+        $Download = "$NodeDir\node.exe.$env:CI_JOB_ID"
+        Invoke-WebRequest "https://nodejs.org/dist/$env:WINDOWS_NODE_VERSION/win-x64/node.exe" -OutFile $Download
+        if ((Get-FileHash $Download).Hash -ne $env:WINDOWS_NODE_SHA256) { Remove-Item $Download; throw "node.exe does not match WINDOWS_NODE_SHA256" }
+        Move-Item -Force $Download "$NodeDir\node.exe"
+      }
+      $env:PATH = "$NodeDir;$env:PATH"
+    - Write-Host "now on node $(node --version)"
+
+# Bump a version and its checksum together: win-x64/node.exe in
+# https://nodejs.org/dist/<version>/SHASUMS256.txt.
+.windows-node-24:
+  variables:
+    WINDOWS_NODE_VERSION: v24.24.0
+    WINDOWS_NODE_SHA256: 48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e
+
+# The CLI won't start on less than 26.10. Keep it the same as apps/desktop/node.lock.json's.
+.windows-node-26:
+  variables:
+    WINDOWS_NODE_VERSION: v26.12.0
+    WINDOWS_NODE_SHA256: 1a14457b043fe82fd2fc027959595e91d138a8185c7ca6c02c15c16632b51aa4
+
 # The Electron desktop app and the terminal app, as build-desktop and build-cli do on
 # the Mac. It compiles them; there is no Windows installer yet (docs/windows-build-plan.md).
 build-windows:
-  extends: .windows
-  variables:
-    # The Node the CLI needs (it won't start on 22). Bump both together: the checksum is
-    # win-x64/node.exe in https://nodejs.org/dist/<version>/SHASUMS256.txt. Keep the
-    # version the same as apps/desktop/node.lock.json's.
-    CLI_NODE_VERSION: v26.12.0
-    CLI_NODE_SHA256: 1a14457b043fe82fd2fc027959595e91d138a8185c7ca6c02c15c16632b51aa4
+  extends: [.windows, .windows-node-26]
   script:
     - pnpm --dir apps/desktop install --frozen-lockfile
     - pnpm --dir apps/cli install --frozen-lockfile
     - pnpm --dir apps/desktop build
     - pnpm --dir apps/cli build
-    - $CliNode = Join-Path $env:CI_BUILDS_DIR ".tools\node-$env:CLI_NODE_VERSION\node.exe"
-    - |
-      if (-not (Test-Path $CliNode) -or (Get-FileHash $CliNode).Hash -ne $env:CLI_NODE_SHA256) {
-        New-Item -ItemType Directory -Force (Split-Path $CliNode) | Out-Null
-        $Download = "$CliNode.$env:CI_JOB_ID"
-        Invoke-WebRequest "https://nodejs.org/dist/$env:CLI_NODE_VERSION/win-x64/node.exe" -OutFile $Download
-        if ((Get-FileHash $Download).Hash -ne $env:CLI_NODE_SHA256) { Remove-Item $Download; throw "node.exe does not match CLI_NODE_SHA256" }
-        Move-Item -Force $Download $CliNode
-      }
-    - '& $CliNode apps/cli/bin/composition.mjs --version'
+    - !reference [.windows-node, script]
+    - node apps/cli/bin/composition.mjs --version
 
 # The native Windows app's .NET core: builds it, runs its tests, and checks it against
 # the desktop's real TypeScript data layer both ways (as windows-core.yml does).
@@ -164,3 +235,24 @@ windows-core:
   script:
     # Git's own bash.exe: the one on a bare PATH could be WSL's.
     - '& "$env:ProgramFiles\Git\bin\bash.exe" apps/windows/scripts/conformance.sh "$env:CI_PROJECT_DIR\.windows-oracle"'
+
+# The unit tests again on Windows. Tests of things Windows doesn't have (Unix file modes, a
+# stand-in server that is a #! script) skip themselves there.
+test-windows:
+  extends: [.windows, .windows-node-24]
+  stage: test
+  script:
+    - !reference [.windows-node, script]
+    - pnpm --dir apps/desktop install --frozen-lockfile
+    - pnpm run test:scripts
+    - pnpm --dir apps/web test
+    - pnpm run test:desktop
+
+test-windows-cli:
+  extends: [.windows, .windows-node-26]
+  stage: test
+  script:
+    - !reference [.windows-node, script]
+    - pnpm --dir apps/cli install --frozen-lockfile
+    - pnpm --dir apps/cli typecheck
+    - pnpm --dir apps/cli test

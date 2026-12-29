@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
+    setupFiles: ["../../scripts/vitest-windows-home.mjs"],
     // Meilisearch and Electron-facing tests spawn real processes.
     testTimeout: 15_000,
   },

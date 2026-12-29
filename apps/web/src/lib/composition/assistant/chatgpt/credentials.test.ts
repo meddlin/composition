@@ -12,14 +12,15 @@ const sample = { clientId: "c", hostId: "h", accessToken: "a", refreshToken: "r"
 
 describe("credentials file", () => {
   it("sits beside the settings file", () => {
-    expect(credentialsPathFor("/x/y/settings.json")).toBe("/x/y/chatgpt-auth.json");
+    expect(credentialsPathFor("/x/y/settings.json")).toBe(path.join("/x/y", "chatgpt-auth.json"));
   });
 
   it("round-trips, readable only by the owner, creating the folder", () => {
     const file = path.join(dir, "nested", "chatgpt-auth.json");
     writeCredentials(file, sample);
     expect(readCredentials(file)).toEqual(sample);
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    // Windows has no owner-only mode; there the folder's own permissions protect the file.
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(path.dirname(file))).toEqual(["chatgpt-auth.json"]);
   });
 

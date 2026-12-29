@@ -63,12 +63,12 @@ export function pdfTextWorkerPath(directory: string, exists: (file: string) => b
 
 /**
  * Where pdf.js's CMaps and standard fonts are: the copy the renderer is built with (dist/renderer/pdfjs), or, in development before a
- * renderer build, the package itself. Each ends in a slash, as pdf.js wants.
+ * renderer build, the package itself. Each ends in a forward slash on every system: pdf.js refuses a folder that ends in a backslash.
  */
 export function pdfjsAssets(directory: string, exists: (file: string) => boolean = fs.existsSync): { cMapUrl: string; standardFontDataUrl: string } {
   const built = path.join(directory, "renderer", "pdfjs");
   const root = exists(path.join(built, "cmaps")) ? built : path.resolve(directory, "..", "..", "web", "node_modules", "pdfjs-dist");
-  return { cMapUrl: `${path.join(root, "cmaps")}${path.sep}`, standardFontDataUrl: `${path.join(root, "standard_fonts")}${path.sep}` };
+  return { cMapUrl: `${path.join(root, "cmaps")}/`, standardFontDataUrl: `${path.join(root, "standard_fonts")}/` };
 }
 
 /** What the indexer needs, as plain functions, so tests need neither Electron nor Meilisearch. */

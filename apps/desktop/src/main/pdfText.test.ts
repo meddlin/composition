@@ -87,10 +87,9 @@ describe("where the worker and pdf.js's assets are", () => {
   });
 
   it("uses the renderer's copy of pdf.js's assets when it is built, else the package", () => {
-    const sep = path.sep;
-    expect(pdfjsAssets("/d/dist", () => true).cMapUrl).toBe(`${path.join("/d/dist", "renderer", "pdfjs", "cmaps")}${sep}`);
+    expect(pdfjsAssets("/d/dist", () => true).cMapUrl).toBe(`${path.join("/d/dist", "renderer", "pdfjs", "cmaps")}/`);
     expect(pdfjsAssets("/repo/apps/desktop/dist", () => false).standardFontDataUrl).toBe(
-      `${path.join("/repo/apps/web/node_modules/pdfjs-dist", "standard_fonts")}${sep}`,
+      `${path.resolve("/repo/apps/web/node_modules/pdfjs-dist", "standard_fonts")}/`,
     );
   });
 });
