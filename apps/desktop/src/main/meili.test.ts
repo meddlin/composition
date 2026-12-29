@@ -33,6 +33,9 @@ server.listen(Number(port), host);
 setInterval(() => {}, 1000);
 `;
 
+// The stand-in is a script with a #! line, which Windows cannot start as a program.
+const itWithServer = it.skipIf(process.platform === "win32");
+
 let dir: string;
 let binary: string;
 
@@ -71,7 +74,7 @@ const alive = (pid: number) => {
 };
 
 describe("MeiliProcessManager", () => {
-  it("starts the server, reports a url and key, and stops it cleanly", async () => {
+  itWithServer("starts the server, reports a url and key, and stops it cleanly", async () => {
     const m = manager();
     const { url, masterKey } = await m.start();
     const pid = Number(fs.readFileSync(path.join(dir, "meili.pid"), "utf-8"));
@@ -88,7 +91,7 @@ describe("MeiliProcessManager", () => {
     expect(fs.existsSync(path.join(dir, "meili.pid"))).toBe(false);
   });
 
-  it("passes the master key through the environment, not the command line, in production mode", async () => {
+  itWithServer("passes the master key through the environment, not the command line, in production mode", async () => {
     const m = manager();
     const { url, masterKey } = await m.start();
 
@@ -103,7 +106,7 @@ describe("MeiliProcessManager", () => {
     );
   });
 
-  it("keeps everything it writes inside the app's folder, even when started from a read-only cwd", async () => {
+  itWithServer("keeps everything it writes inside the app's folder, even when started from a read-only cwd", async () => {
     // A macOS app launched from Finder starts in `/`. Meilisearch writes ./dumps
     // relative to its working directory by default, so the real server died with
     // "Read-only file system" until it was given explicit directories.
@@ -119,7 +122,7 @@ describe("MeiliProcessManager", () => {
     expect(arg("--snapshot-dir")).toBe(path.join(dir, "snapshots"));
   });
 
-  it("reuses the same master key across restarts", async () => {
+  itWithServer("reuses the same master key across restarts", async () => {
     const first = manager();
     const a = await first.start();
     await first.stop();
@@ -130,7 +133,7 @@ describe("MeiliProcessManager", () => {
     expect(b.masterKey).toBe(a.masterKey);
   });
 
-  it("fails fast, with the log tail, when the server exits immediately", async () => {
+  itWithServer("fails fast, with the log tail, when the server exits immediately", async () => {
     vi.stubEnv("FAKE_MEILI_MODE", "exit-early");
     const m = manager();
 
@@ -139,7 +142,7 @@ describe("MeiliProcessManager", () => {
     expect(m.running).toBe(false);
   });
 
-  it("gives up, and cleans up, when the server never becomes healthy", async () => {
+  itWithServer("gives up, and cleans up, when the server never becomes healthy", async () => {
     vi.stubEnv("FAKE_MEILI_MODE", "never-healthy");
     const m = manager({ healthTimeoutMs: 600 });
 
@@ -153,7 +156,7 @@ describe("MeiliProcessManager", () => {
     await expect(m.start()).rejects.toThrow(MeiliError);
   });
 
-  it("kills a server that ignores SIGTERM once the stop timeout passes", async () => {
+  itWithServer("kills a server that ignores SIGTERM once the stop timeout passes", async () => {
     vi.stubEnv("FAKE_MEILI_MODE", "ignore-sigterm");
     const m = manager();
     await m.start();
@@ -164,7 +167,7 @@ describe("MeiliProcessManager", () => {
     expect(alive(pid)).toBe(false);
   });
 
-  it("tells the app when the server dies after it was healthy, but not when we stop it", async () => {
+  itWithServer("tells the app when the server dies after it was healthy, but not when we stop it", async () => {
     const onUnexpectedExit = vi.fn();
     const m = manager({ onUnexpectedExit });
     const { url } = await m.start();
@@ -180,7 +183,7 @@ describe("MeiliProcessManager", () => {
     expect(quiet).not.toHaveBeenCalled();
   });
 
-  it("refuses to start twice", async () => {
+  itWithServer("refuses to start twice", async () => {
     const m = manager();
     await m.start();
 
@@ -196,7 +199,8 @@ describe("loadOrCreateMasterKey", () => {
     const key = loadOrCreateMasterKey(keyPath);
 
     expect(key).toMatch(/^[0-9a-f]{64}$/);
-    expect(fs.statSync(keyPath).mode & 0o777).toBe(0o600);
+    // Windows has no owner-only mode; there the folder's own permissions protect the file.
+    if (process.platform !== "win32") expect(fs.statSync(keyPath).mode & 0o777).toBe(0o600);
     expect(loadOrCreateMasterKey(keyPath)).toBe(key);
   });
 });

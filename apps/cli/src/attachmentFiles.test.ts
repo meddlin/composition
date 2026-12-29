@@ -14,23 +14,29 @@ afterEach(() => {
 
 describe("parsePaths", () => {
   const cwd = "/work";
+  /** The path as this system writes it: on Windows "/a" is "C:\\a". */
+  const full = (p: string) => path.resolve(p);
 
   it("splits on spaces, like a shell", () => {
-    expect(parsePaths("/a/one.pdf /b/two.txt", cwd)).toEqual(["/a/one.pdf", "/b/two.txt"]);
+    expect(parsePaths("/a/one.pdf /b/two.txt", cwd)).toEqual(["/a/one.pdf", "/b/two.txt"].map(full));
   });
 
   it("reads quotes and backslash escapes, which is what dragging a file into a terminal pastes", () => {
-    expect(parsePaths("'/a/my file.pdf' \"/b/other file.txt\" /c/third\\ one.md", cwd)).toEqual([
-      "/a/my file.pdf",
-      "/b/other file.txt",
-      "/c/third one.md",
-    ]);
+    expect(parsePaths("'/a/my file.pdf' \"/b/other file.txt\" /c/third\\ one.md", cwd, "darwin")).toEqual(
+      ["/a/my file.pdf", "/b/other file.txt", "/c/third one.md"].map(full),
+    );
+  });
+
+  it("keeps the backslashes of a Windows path, in quotes or not", () => {
+    // Resolved by this system, so compare what is left of the text rather than a full Windows path.
+    const paths = parsePaths('C:\\Users\\me\\one.pdf "C:\\My files\\two words.txt"', cwd, "win32");
+    expect(paths.map((p) => p.slice(p.indexOf("C:")))).toEqual(["C:\\Users\\me\\one.pdf", "C:\\My files\\two words.txt"]);
   });
 
   it("expands ~ and resolves a relative path against the working directory", () => {
     const [home, relative] = parsePaths("~/notes.txt ./sub/report.pdf", cwd);
     expect(home).toBe(path.join(os.homedir(), "notes.txt"));
-    expect(relative).toBe("/work/sub/report.pdf");
+    expect(relative).toBe(full("/work/sub/report.pdf"));
   });
 
   it("takes the whole text as one path when that file exists, even with spaces in it", () => {

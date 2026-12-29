@@ -17,7 +17,11 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
+    setupFiles: ["../web/vitest.windows-home.mjs"],
     // Meilisearch and Electron-facing tests spawn real processes.
     testTimeout: 15_000,
+    // Reading the sheet fixture's 5,001-row workbook needs over 2 GB of heap. Node's own limit depends on the machine, and in a
+    // CI container it was about 1.3 GB, which killed the worker.
+    execArgv: ["--max-old-space-size=4096"],
   },
 });

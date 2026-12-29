@@ -8,9 +8,11 @@ import { expandHome } from "./backend";
  * The paths in what was typed or pasted. Read the way a shell reads them (spaces split, quotes and
  * backslashes group), because that is what a terminal pastes when a file is dragged into it. If
  * the whole text is one existing file, that wins, so a path typed with spaces and no quotes works.
- * `~` is expanded and a relative path is taken from `cwd`.
+ * `~` is expanded and a relative path is taken from `cwd`. On Windows a backslash separates folders, so it
+ * is kept as it is and only quotes group.
  */
-export function parsePaths(input: string, cwd: string): string[] {
+export function parsePaths(input: string, cwd: string, platform: NodeJS.Platform = process.platform): string[] {
+  const escapes = platform !== "win32";
   const text = input.trim();
   if (text === "") return [];
   const resolve = (p: string) => path.resolve(cwd, expandHome(p));
@@ -26,12 +28,12 @@ export function parsePaths(input: string, cwd: string): string[] {
     const char = text[i];
     if (quote) {
       if (char === quote) quote = null;
-      else if (char === "\\" && quote === '"' && i + 1 < text.length) current += text[++i];
+      else if (escapes && char === "\\" && quote === '"' && i + 1 < text.length) current += text[++i];
       else current += char;
     } else if (char === "'" || char === '"') {
       quote = char;
       started = true;
-    } else if (char === "\\" && i + 1 < text.length) {
+    } else if (escapes && char === "\\" && i + 1 < text.length) {
       current += text[++i];
       started = true;
     } else if (/\s/.test(char)) {

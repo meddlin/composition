@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ArchiveError, readArchive, writeArchive } from "./tarArchive";
 
@@ -85,7 +86,7 @@ describe("writeArchive and readArchive", () => {
     const target = path.join(dir, "ours.tar.gz");
     await writeArchive(target, new Map(), [source("one.txt", Buffer.from("hello")), source(`d/${"b".repeat(120)}`, Buffer.from("deep"))]);
 
-    const listing = execFileSync("tar", ["-tzf", target], { encoding: "utf-8" }).trim().split("\n");
+    const listing = execFileSync("tar", ["-tzf", target], { encoding: "utf-8" }).trim().split(/\r?\n/);
     expect(listing).toEqual(["one.txt", `d/${"b".repeat(120)}`]);
 
     const folder = path.join(dir, "theirs");
@@ -107,7 +108,7 @@ describe("readArchive refuses", () => {
 
   it("gzip data that is not a tar", async () => {
     const file = path.join(dir, "text.tar.gz");
-    execFileSync("sh", ["-c", `echo 'just text' | gzip > '${file}'`]);
+    fs.writeFileSync(file, zlib.gzipSync("just text\n"));
     await expect(readAll(file)).rejects.toBeInstanceOf(ArchiveError);
   });
 
