@@ -231,6 +231,26 @@ Every new `uses:` is pinned to a commit SHA (`pnpm lint:actions`, [AGENTS.md](..
 2. **Fetch and lock.** `win-x64` entries in `meilisearch.lock.json` and `node.lock.json`; validators
    accept the key and the `.zip` name; `fetch-meilisearch.mjs` writes `.exe`; `fetch-node.mjs` unpacks a
    zip. The lock tests run on any OS, so this is verified on the Mac. *(After Linux lands.)*
+
+   *Done (2026-12-29).* `pnpm fetch:meilisearch win-x64` and `pnpm fetch:node win-x64` download, verify and
+   save `resources/meilisearch/win-x64/meilisearch.exe` (community v1.53.1) and
+   `resources/node/win-x64/node.exe` (v26.12.0) with Node's `LICENSE`. Run for real on the Mac, the Windows
+   runner and in a Linux container; both programs start on Windows, and a wrong checksum there fails the run
+   and leaves nothing behind.
+   - **Where the checksums come from:** Node's `SHASUMS256.txt`, and the digest GitHub records for the
+     Meilisearch release asset (Meilisearch publishes no checksum file). The unpacked `node.exe` also matches
+     the separate checksum Node publishes for its bare `win-x64/node.exe`.
+   - **The zip is read by our own code** (`scripts/zip.mjs`, on Node's `zlib`), not `tar`: Linux's `tar` can't
+     open zips, and with no argument the script fetches every platform on any machine.
+   - **An older bug, fixed on the way:** `fetch-node.mjs` unpacked tarballs in the system's temp folder and
+     renamed the result into the repo, which fails when those are two disks (seen in the Linux CI container).
+   - **The Meilisearch validator** also refuses a Windows key without an `.exe` name, and an `.exe` anywhere else.
+   - **`.gitattributes` (step 1) still doesn't exist, and this step doesn't need it.** The Windows runner's Git
+     has `core.autocrlf=false`, so its checkout has LF endings. A machine with Git for Windows' default setting
+     would get CRLF. Add it by step 3, which writes the first `.cmd`.
+   - **Left for later steps:** `stage-cli.mjs` still looks for `resources/node/<platform>/node` (step 3), and
+     `collect-licenses.mjs` doesn't look in `resources/node/win-x64` for Node's license, so a Windows package would
+     miss it (step 5).
 3. **Stage the CLI.** `stage-cli.mjs` learns `win-x64`: `win32` architectures, `win32-x64.node`,
    `@opentui/core-win32-x64`, PE-header check, `cli\bin\composition.cmd`, `composition-node.exe`; `pnpm`
    spawned through a shell. Check by running `composition.cmd --version` on the runner.

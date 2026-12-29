@@ -114,7 +114,7 @@ command line tool from `resources/cli/<os>-<arch>/`. Both folders are gitignored
 has neither:
 
 ```bash
-pnpm fetch:meilisearch mac-arm64      # Apple Silicon; omit the argument for both architectures
+pnpm fetch:meilisearch mac-arm64      # Apple Silicon; Intel is mac-x64, no argument fetches every platform
 pnpm fetch:node mac-arm64             # the Node 26 the command line tool runs on
 (cd ../cli && pnpm install --frozen-lockfile)
 pnpm stage:cli mac-arm64              # builds apps/cli and assembles resources/cli/mac-arm64

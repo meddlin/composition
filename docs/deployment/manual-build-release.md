@@ -122,7 +122,7 @@ export APPLE_API_KEY_ID=XXXXXXXXXX
 export APPLE_API_ISSUER=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
 cd apps/desktop
-pnpm fetch:meilisearch mac-arm64     # once per architecture; omit the argument for both
+pnpm fetch:meilisearch mac-arm64     # once per architecture (mac-arm64, mac-x64)
 pnpm fetch:node mac-arm64            # Node 26 for the bundled command line tool
 (cd ../cli && pnpm install --frozen-lockfile)
 pnpm stage:cli mac-arm64

@@ -1,6 +1,6 @@
 // Downloads the pinned community Meilisearch binary for the app to bundle.
 //
-//   pnpm fetch:meilisearch                 both macOS architectures
+//   pnpm fetch:meilisearch                 every platform in the lock file
 //   pnpm fetch:meilisearch mac-arm64       one of them
 //
 // The version, asset names and SHA-256 digests live in meilisearch.lock.json.
@@ -11,7 +11,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { downloadUrl, validateLock } from "./meilisearch-lock.mjs";
+import { binaryName, downloadUrl, validateLock } from "./meilisearch-lock.mjs";
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lock = JSON.parse(fs.readFileSync(path.join(desktopDir, "meilisearch.lock.json"), "utf-8"));
@@ -38,7 +38,7 @@ for (const platform of platforms) {
     process.exit(1);
   }
   const dir = path.join(desktopDir, "resources", "meilisearch", platform);
-  const target = path.join(dir, "meilisearch");
+  const target = path.join(dir, binaryName(platform));
 
   if (fs.existsSync(target) && (await sha256Of(target)) === asset.sha256) {
     console.log(`${platform}: already present (${lock.version}, checksum matches)`);
