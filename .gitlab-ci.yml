@@ -217,7 +217,8 @@ test-sync-server:
     WINDOWS_NODE_SHA256: 1a14457b043fe82fd2fc027959595e91d138a8185c7ca6c02c15c16632b51aa4
 
 # The Electron desktop app and the terminal app, as build-desktop and build-cli do on
-# the Mac. It compiles them; there is no Windows installer yet (docs/windows-build-plan.md).
+# the Mac, and the CLI as the installer will carry it. There is no Windows installer yet
+# (docs/windows-build-plan.md).
 build-windows:
   extends: [.windows, .windows-node-26]
   script:
@@ -227,6 +228,13 @@ build-windows:
     - pnpm --dir apps/cli build
     - !reference [.windows-node, script]
     - node apps/cli/bin/composition.mjs --version
+    # The CLI as the installer will carry it: assembled, then run from a copy with none of the repo's node_modules or
+    # another Node in reach. Its runtime is the node.exe above, the same file `pnpm fetch:node win-x64` unpacks.
+    - |
+      New-Item -ItemType Directory -Force apps/desktop/resources/node/win-x64 | Out-Null
+      Copy-Item "$NodeDir\node.exe" apps/desktop/resources/node/win-x64/
+    - pnpm --dir apps/desktop stage:cli --skip-build
+    - node apps/desktop/scripts/check-staged-cli.mjs win-x64 --scratch "$env:CI_PROJECT_DIR\.staged-cli"
 
 # The native Windows app's .NET core: builds it, runs its tests, and checks it against
 # the desktop's real TypeScript data layer both ways (as windows-core.yml does).

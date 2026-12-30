@@ -23,6 +23,7 @@
     "fetch:meilisearch": "node scripts/fetch-meilisearch.mjs",
     "fetch:node": "node scripts/fetch-node.mjs",
     "stage:cli": "node scripts/stage-cli.mjs",
+    "check:cli": "node scripts/check-staged-cli.mjs",
     "dist:linux": "pnpm build && electron-builder --linux --x64 --publish never"
   },
   "dependencies": {
