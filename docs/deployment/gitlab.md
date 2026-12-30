@@ -90,6 +90,12 @@ a fresh container, and several run at once. The images are the official `node` o
 by digest in `.gitlab-ci.yml`. Jobs can't use Docker themselves, so nothing that builds or
 starts a container can run there.
 
+**Each job's container may use 2.5 GiB of memory** (2,684,354,560 bytes: the runner's own
+setting, not something in this repo). A job that goes past it is killed, and the log says
+only `Killed`, or that a test worker went away. Node doesn't always keep itself under it, so
+`apps/desktop/vitest.config.mts` gives each test worker 1 GB of heap: a test that needs more
+fails with Node's own out-of-memory message, which names the cause.
+
 ### The Windows runner
 
 A **shell executor on a Windows 11 x64 VM** (`WINVM`, tag `windows`), added 2026-12-29.
