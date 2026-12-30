@@ -254,7 +254,9 @@ How it works: setext headings and footnote marks are line and inline decorations
 `<Footnotes>` are block kinds (`liveToc.tsx`, `FOOTNOTES`) that draw with a component of their own (`BlockKind.Drawing`)
 rather than the block's source alone: `<Footnotes>` hands Preview's `NoteMarkdown` the note's references, the tag and its
 definitions, so the list comes out as Preview's; `<Toc>` hands `Toc` the headings. Both read the note again through
-`useSettledNote` after each pause in typing, and only while one is drawn. Lezer reads a self-closing tag on its own line
+`useSettledNote` after each pause in typing, and only while one is drawn. They also do when the syntax tree changes
+under the same text: CodeMirror parses only the start of a long note at once and the rest in the background, and until
+then a `[^label]` in a code block further down passes for a citation. Lezer reads a self-closing tag on its own line
 as a paragraph, so these kinds match a `Paragraph` node whose text is the tag. The frontmatter card is a state field of
 its own (`liveFrontmatter.tsx`), since the frontmatter is not a node of the syntax tree.
 

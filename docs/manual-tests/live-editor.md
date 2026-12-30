@@ -164,6 +164,7 @@ one carried onto a second line), a definition nothing cites, and `<Footnotes />`
 - [ ] `<Toc />` reads as Preview's table of contents, the setext headings included. Click an entry: Live scrolls to that heading and the caret stays put. Add a heading and pause: it appears in the list. `<Toc maxDepth="1" />` lists only the level 1 headings.
 - [ ] Hover `<Toc>` or `<Footnotes>`: an **Edit source** button shows; it puts the caret in the tag, the source shows with the drawing under it. Arrow down onto the tag from the line above: the same.
 - [ ] Footnote marks inside a code block or inline code are left as written, and do not count in the numbering.
+- [ ] Open a note of a few pages with `<Footnotes />` near its top and, at its end, a code block holding `[^c]` and a definition `[^c]: ...` that nothing else cites: about a second after it opens, without typing, the list leaves `c` out.
 - [ ] In a light and a dark scheme, the card, the list and the table of contents look as they do in Preview.
 
 ## 5. Ruler and reflow
