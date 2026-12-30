@@ -42,7 +42,8 @@ Run `pnpm install` in `apps/web` first: the desktop build bundles code and style
 | `pnpm release` | Signed, notarized and verified DMG and ZIP for both architectures, plus checksums; warns about missing requirements first (`--check` only checks, `--unsigned` skips signing). The release workflow runs the same script. |
 | `pnpm fetch:meilisearch` | Downloads the pinned, checksum-verified Meilisearch binaries (about 120 MiB each; `mac-arm64`, `mac-x64`, `linux-x64`, `win-x64`) into `resources/meilisearch/`. Name the platforms you need: with no argument it fetches all four. |
 | `pnpm fetch:node` | Downloads the pinned, checksum-verified Node 26 (40 to 60 MiB each, the same four platforms) into `resources/node/`, for the command line tool. |
-| `pnpm stage:cli` | Builds `apps/cli` and assembles the command line tool for each platform in `resources/cli/` (needs `apps/cli` installed and `pnpm fetch:node` run). With no argument it stages this machine's platforms: both Macs on a Mac, `linux-x64` on Linux. |
+| `pnpm stage:cli` | Builds `apps/cli` and assembles the command line tool for each platform in `resources/cli/` (needs `apps/cli` installed and `pnpm fetch:node` run). With no argument it stages this machine's platforms: both Macs on a Mac, `linux-x64` on Linux, `win-x64` on Windows. |
+| `pnpm check:cli <platform>` | Copies a staged command line tool away from this repo and runs it there: `composition --version`, then its native modules on its own Node. Only for this machine's platform. |
 
 Check a packaged build end to end:
 

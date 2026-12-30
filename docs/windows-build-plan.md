@@ -254,6 +254,33 @@ Every new `uses:` is pinned to a commit SHA (`pnpm lint:actions`, [AGENTS.md](..
 3. **Stage the CLI.** `stage-cli.mjs` learns `win-x64`: `win32` architectures, `win32-x64.node`,
    `@opentui/core-win32-x64`, PE-header check, `cli\bin\composition.cmd`, `composition-node.exe`; `pnpm`
    spawned through a shell. Check by running `composition.cmd --version` on the runner.
+
+   *Done (2026-12-29).* `pnpm stage:cli win-x64` assembles `resources/cli/win-x64/` as laid out in
+   [The CLI inside the app](#2-the-cli-inside-the-app), on Windows or from a Mac. `pnpm check:cli win-x64` then copies it
+   away from the repo and, with no Node on the PATH and from another folder, runs `composition --version` and loads
+   SQLite and OpenTUI's library on the bundled Node. `build-windows` does both on every merge request, which adds
+   about 10 seconds.
+   - **The terminal app runs on Windows** (evidence for [W5](#decisions-to-make), which stays open). On the runner, started as
+     `composition` through `cmd.exe` in a pseudo-console (ConPTY), it drew its screen in 0.7 to 1.5 s, started the
+     bundled `meilisearch.exe`, and `q` and Ctrl+C both ended it with exit code 0, no "Terminate batch job?" question
+     and no process left behind. This was a one-off check. **Nobody has looked at it in Windows Terminal yet**: colors,
+     keys, mouse and resizing are untested.
+   - **The rename to `composition-node.exe` is harmless:** `node:ffi`, better-sqlite3 (with WAL) and OpenTUI all load in it.
+   - **The launcher** is tested for real in `test-windows` (`scripts/cli-launcher.test.ts`): from a folder named
+     `Zoë 日本 (x86) & 100% co!`, by name, by quoted name and by full path, with its arguments and exit codes.
+     It finds its folder in a subroutine, because `%~dp0` is the *current* folder when the name was typed in quotes
+     and found on the PATH (seen on the runner).
+   - **One limit every `.cmd` launcher has:** an argument with `&` or `^` that reaches it without quotes is
+     broken up, and what follows the `&` runs as a command. PowerShell does this to `'a&b'`, though not to
+     `'a b&c'`. The CLI takes only `--version` today; if it ever takes file names or text, Windows needs a small `.exe`
+     launcher instead.
+   - **`.gitattributes` exists now, with one rule:** `*.cmd` is checked out with CRLF. It changes no other file. The
+     `* text=auto eol=lf` that step 1 proposes is still open; without it, a clone made with Git for Windows' default
+     setting gets CRLF in every text file.
+   - **Every Windows binary is checked by its PE header** (`scripts/pe.mjs`), so staging from a Mac is checked too. There
+     are three: Node, `win32-x64.node` and `opentui.dll`. The staged folder is 187 MB, and its longest path
+     93 characters.
+   - **macOS and Linux staging is unchanged:** the same files, byte for byte, before and after.
 4. **App code.** `meili.ts` (Windows process lookup, `windowsHide`), `updater.ts` / `releaseFeed.ts`
    (allow `win32`, read `latest.yml`), the Windows PATH install in `cliTool.ts` / `cliToolMenu.ts` and the
    Help-menu placement, `setAppUserModelId`, and `smoke.mjs` for Windows (`USERPROFILE`, no `pgrep`, no file

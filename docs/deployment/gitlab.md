@@ -24,7 +24,7 @@ so an MR's commits don't run twice.
 | `build-web` | Installs `apps/web` and runs `next build` | `build-apps.yml` |
 | `build-desktop` | Installs `apps/web` and `apps/desktop`, then `pnpm --dir apps/desktop build` | `build-apps.yml` |
 | `build-cli` | Installs `apps/web` and `apps/cli`, builds the bundle, checks `composition --version` | `build-cli.yml` |
-| `build-windows` | **On Windows:** the same as `build-desktop` and `build-cli`, in one job | None. GitHub only had the throwaway `windows-spike.yml` |
+| `build-windows` | **On Windows:** the same as `build-desktop` and `build-cli`, in one job. Then it assembles the CLI as the installer will carry it and runs that copy away from the repo | None. GitHub only had the throwaway `windows-spike.yml` |
 | `windows-core` | **On Windows:** builds the native app's .NET core, runs its tests, and checks it against the desktop's data layer (`apps/windows/scripts/conformance.sh`) | `windows-core.yml`, its Windows leg |
 
 The build jobs don't wait for `opengrep`. A failed scan doesn't stop a build, and a
@@ -119,8 +119,9 @@ Its jobs share the hidden `.windows` job in `.gitlab-ci.yml`.
   the `composition` link in a Unix bin folder, and a stand-in Meilisearch that is a script
   with a `#!` line. So starting and stopping the search server isn't tested there.
 - **What a green pipeline means:** the desktop app and the CLI compile on Windows, their
-  unit tests pass there, and the native core works. It doesn't make an installer or start the desktop app; that's
-  steps 2 to 5 of the [Windows build plan](../windows-build-plan.md). The core's two
+  unit tests pass there, and the native core works. It also means the CLI that the installer
+  will carry starts there. It doesn't make an installer or start the desktop app; that's
+  steps 4 and 5 of the [Windows build plan](../windows-build-plan.md). The core's two
   search tests are skipped, as on GitHub, because the job has no Meilisearch.
 
 ### Not on GitLab (yet)

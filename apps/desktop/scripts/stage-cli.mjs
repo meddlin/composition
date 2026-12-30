@@ -1,13 +1,20 @@
 // Assembles the command line tool that ships inside the desktop app, one folder per
 // platform, in resources/cli/<platform>/ (electron-builder copies it to Contents/Resources/cli/
-// in the macOS app, resources/cli/ in the Linux one):
+// in the macOS app, resources/cli/ in the Linux and Windows ones):
 //
 //   composition        launcher (cli/composition), the file the app links onto the PATH
 //   node               the pinned Node 26 (pnpm fetch:node)
 //   app/               apps/cli's bundle, plus a production-only node_modules for that architecture
 //
-//   pnpm stage:cli                 every platform (the Linux one only when run on Linux)
-//   pnpm stage:cli mac-arm64       one of them (mac-arm64, mac-x64, linux-x64)
+// Windows differs in the first two (docs/windows-build-plan.md, "The CLI inside the app"):
+//
+//   bin/composition.cmd    launcher (cli/composition.cmd). Its folder goes on the PATH, so nothing else may be in it:
+//                          a node.exe there would replace the user's own.
+//   composition-node.exe   the pinned Node 26 under a name of its own, so the installer can stop it before an update
+//                          (Windows won't replace a running .exe) without touching other Node programs.
+//
+//   pnpm stage:cli                 every platform of this machine's OS
+//   pnpm stage:cli mac-arm64       one of them (mac-arm64, mac-x64, linux-x64, win-x64)
 //   pnpm stage:cli --skip-build    reuse apps/cli/dist instead of rebuilding it
 //
 // Run `pnpm fetch:node` first, and install apps/cli's dependencies (the bundle is built there).
@@ -21,27 +28,32 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { binaryName } from "./node-lock.mjs";
+import { machineName, PE_X64, peMachineOf } from "./pe.mjs";
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cliDir = path.resolve(desktopDir, "..", "cli");
 // `os`/`cpu` are Node's names, as pnpm and the native packages use them; `arch` is what `lipo` (macOS) and
-// `file` (Linux) report for a native file of that architecture.
+// `file` (Linux) report for a native file of that architecture. A Windows file's header is read directly (pe.mjs).
 const TARGETS = {
   "mac-arm64": { os: "darwin", cpu: "arm64", arch: "arm64" },
   "mac-x64": { os: "darwin", cpu: "x64", arch: "x86_64" },
   "linux-x64": { os: "linux", cpu: "x64", arch: "x86-64" },
+  "win-x64": { os: "win32", cpu: "x64", arch: "x64" },
 };
 
 const args = process.argv.slice(2);
 const skipBuild = args.includes("--skip-build");
 const requested = args.filter((arg) => !arg.startsWith("--"));
-// With no platform named, every one this machine can check: a Mac stages the Mac apps, Linux stages the Linux app.
-const hostOs = process.platform === "darwin" ? "darwin" : "linux";
+// With no platform named, every one this machine can check: a Mac stages the Mac apps, Linux the Linux app, Windows the Windows one.
+const hostOs = ["darwin", "win32"].includes(process.platform) ? process.platform : "linux";
 const platforms = requested.length > 0 ? requested : Object.keys(TARGETS).filter((platform) => TARGETS[platform].os === hostOs);
 
 function run(label, command, commandArgs, cwd) {
   console.log(`\n==> ${label}\n$ ${command} ${commandArgs.join(" ")}`);
-  const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit" });
+  // On Windows pnpm is a .cmd file, which only a shell can start. Safe: the command and arguments are all fixed text.
+  // nosemgrep: spawn-shell-true
+  const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit", shell: process.platform === "win32" });
   if (result.status !== 0) {
     console.error(`\nFailed: ${label}`);
     process.exit(result.status ?? 1);
@@ -72,9 +84,9 @@ function walk(dir, base = dir) {
   });
 }
 
-const NATIVE_EXTENSIONS = new Set(["node", "dylib", "so"]);
+const NATIVE_EXTENSIONS = new Set(["node", "dylib", "so", "dll", "exe"]);
 
-/** A native library by its name: addon.node, libfoo.dylib, libfoo.so, or a versioned libfoo.so.1.2 (not a regex: nothing to backtrack). */
+/** A native library by its name: addon.node, libfoo.dylib, foo.dll, libfoo.so, or a versioned libfoo.so.1.2 (not a regex: nothing to backtrack). */
 function isNativeFile(file) {
   const parts = path.basename(file).split(".");
   while (parts.length > 2 && /^\d+$/.test(parts[parts.length - 1])) parts.pop();
@@ -83,7 +95,7 @@ function isNativeFile(file) {
 
 for (const platform of platforms) {
   const { os: targetOs, cpu, arch } = TARGETS[platform];
-  const nodeBinary = path.join(desktopDir, "resources", "node", platform, "node");
+  const nodeBinary = path.join(desktopDir, "resources", "node", platform, binaryName(platform));
   if (!fs.existsSync(nodeBinary)) fail(`${platform}: ${path.relative(desktopDir, nodeBinary)} is missing. Run \`pnpm fetch:node ${platform}\`.`);
 
   const out = path.join(desktopDir, "resources", "cli", platform);
@@ -147,7 +159,8 @@ for (const platform of platforms) {
   if (opentui.join() !== `core-${targetOs}-${cpu}`) fail(`${platform}: expected only @opentui/core-${targetOs}-${cpu}, found ${opentui.join(", ") || "none"}`);
 
   // Every native file, and the Node binary, must be this architecture. Checked where a tool can tell:
-  // `lipo` on a Mac, `file` on Linux. (The other machine's apps are checked when they are built there.)
+  // `lipo` on a Mac, `file` on Linux. (The other machine's apps are checked when they are built there.) Windows
+  // files are checked on any machine.
   const native = walk(app).filter(isNativeFile);
   const checker = targetOs === "darwin" && process.platform === "darwin" ? "lipo" : targetOs === "linux" && process.platform === "linux" ? "file" : null;
   if (checker) {
@@ -159,11 +172,24 @@ for (const platform of platforms) {
     }
     console.log(`${platform}: ${native.length} native file(s) and Node, all ${arch}`);
   }
+  if (targetOs === "win32") {
+    for (const file of [...native.map((name) => path.join(app, name)), nodeBinary]) {
+      const machine = peMachineOf(file);
+      if (machine !== PE_X64) fail(`${platform}: ${path.relative(desktopDir, file)} is ${machineName(machine)}, expected ${arch}`);
+    }
+    console.log(`${platform}: ${native.length} native file(s) and Node, all ${arch}`);
+  }
 
-  fs.copyFileSync(nodeBinary, path.join(out, "node"));
-  fs.chmodSync(path.join(out, "node"), 0o755);
-  fs.copyFileSync(path.join(desktopDir, "cli", "composition"), path.join(out, "composition"));
-  fs.chmodSync(path.join(out, "composition"), 0o755);
+  if (targetOs === "win32") {
+    fs.copyFileSync(nodeBinary, path.join(out, "composition-node.exe"));
+    fs.mkdirSync(path.join(out, "bin"));
+    fs.copyFileSync(path.join(desktopDir, "cli", "composition.cmd"), path.join(out, "bin", "composition.cmd"));
+  } else {
+    fs.copyFileSync(nodeBinary, path.join(out, "node"));
+    fs.chmodSync(path.join(out, "node"), 0o755);
+    fs.copyFileSync(path.join(desktopDir, "cli", "composition"), path.join(out, "composition"));
+    fs.chmodSync(path.join(out, "composition"), 0o755);
+  }
 
   const files = walk(out);
   console.log(`${platform}: staged ${files.length} files -> ${path.relative(desktopDir, out)}`);
