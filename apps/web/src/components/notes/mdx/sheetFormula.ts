@@ -50,6 +50,12 @@ export type Evaluation = Map<string, FormulaResult>;
 
 /** The most cells one range may hold, so `A1:XFD1048576` is said and not tried. */
 const MAX_RANGE_CELLS = 5_000_000;
+/**
+ * The most cells kept, over all the ranges read so far, for a formula that reads the same range again. Twice the cells of the largest
+ * sheet, so every column can be kept; what it stops is a running total (`SUM(E$2:E2)`, `SUM(E$2:E3)`, …), whose every row reads
+ * a range of its own: down 5,000 rows that is 12.5 million cells, and keeping them took gigabytes.
+ */
+const MAX_KEPT_CELLS = 1_000_000;
 const STRIDE = 16_384;
 
 /** A formula cell that has to be calculated first. */
@@ -121,6 +127,7 @@ export function evaluate(cells: readonly (readonly Scalar[])[], formulas: Readon
 
   const computed = new Map<number, FormulaResult>();
   const rangeCache = new Map<string, { matrix: Matrix; unsupported: string[] }>();
+  let keptCells = 0;
 
   const readCell = (row: number, col: number, used: Set<string>): Scalar => {
     const key = row * STRIDE + col;
@@ -140,26 +147,34 @@ export function evaluate(cells: readonly (readonly Scalar[])[], formulas: Readon
     const id = `${r1},${c1},${lastR},${lastC}`;
     let entry = rangeCache.get(id);
     if (!entry) {
-      if ((lastR - r1 + 1) * (lastC - c1 + 1) > MAX_RANGE_CELLS) throw new Unsupported("a range of more than 5 million cells");
+      const width = lastC - c1 + 1;
+      const size = (lastR - r1 + 1) * width;
+      if (size > MAX_RANGE_CELLS) throw new Unsupported("a range of more than 5 million cells");
       const missing: number[] = [];
       const reasons = new Set<string>();
       const matrix: Matrix = [];
       for (let r = r1; r <= lastR; r++) {
-        const row: Scalar[] = [];
+        // Made at its size: an array that grows by `push` takes room for 17 cells at the first, and most ranges are one column wide.
+        const row = new Array<Scalar>(width);
         for (let c = c1; c <= lastC; c++) {
           const key = r * STRIDE + c;
           if (parsed.has(key)) {
             const result = computed.get(key);
             if (!result) missing.push(key);
             else for (const reason of result.unsupported) reasons.add(reason);
-            row.push(result ? result.value : null);
-          } else row.push(cells[r]?.[c] ?? null);
+            row[c - c1] = result ? result.value : null;
+          } else row[c - c1] = cells[r]?.[c] ?? null;
         }
         matrix.push(row);
       }
       if (missing.length > 0) throw new Need(missing);
       entry = { matrix, unsupported: [...reasons] };
+      if (keptCells + size > MAX_KEPT_CELLS) {
+        rangeCache.clear();
+        keptCells = 0;
+      }
       rangeCache.set(id, entry);
+      keptCells += size;
     }
     for (const reason of entry.unsupported) used.add(reason);
     return entry.matrix;

@@ -20,8 +20,9 @@ export default defineConfig({
     setupFiles: ["../web/vitest.windows-home.mjs"],
     // Meilisearch and Electron-facing tests spawn real processes.
     testTimeout: 15_000,
-    // Reading the sheet fixture's 5,001-row workbook needs over 2 GB of heap. Node's own limit depends on the machine, and in a
-    // CI container it was about 1.3 GB, which killed the worker.
-    execArgv: ["--max-old-space-size=4096"],
+    // Each worker's heap, the same on every machine (Node's own limit depends on the machine). The GitLab job's container has 2.5 GiB
+    // for all of them (docs/deployment/gitlab.md): a test that needs more than this fails here and says so, where the container
+    // would be killed. Importing the sheet fixture's 5,001-row workbook once took over 2 GB.
+    execArgv: ["--max-old-space-size=1024"],
   },
 });
