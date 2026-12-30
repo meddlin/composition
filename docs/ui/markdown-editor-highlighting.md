@@ -91,6 +91,12 @@ editor through `WritingProvider`, so a change applies when the user goes back to
   intact" is on (a row must stay on one line to stay a table). The break goes in through
   `execCommand("insertText")` so it is its own undo step, falling back to replacing the text where
   that is unavailable.
+- **A long insert.** Chromium's `insertText` puts text into a textarea a line at a time, each slower
+  than the last. A sheet the editor puts in (new, saved or imported) goes through
+  [`typeInto`](../../apps/web/src/components/notes/typeInto.ts): past 100 line breaks it uses
+  `execCommand("insertHTML")` with the text escaped, which puts it all in at once, still as one undo
+  step. If the text box doesn't end up holding what it should, the note's text is replaced and undo
+  starts over.
 
 ## Changing it
 

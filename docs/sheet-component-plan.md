@@ -488,7 +488,9 @@ references (S9). **Gate E.**
   any text as a sheet), or one over 50 MB, or protected by a password; it never follows a link, runs a macro or reads a pivot (its cells are what it is).
   Tested on workbooks made by SheetJS and on one **written by hand as XML**, with a shared formula, shared strings with rich text and 1904 days.
 - **The `Import from Excel…` button** ("Excel", next to "Sheet" in the note's toolbar) opens the dialog; **Insert sheet** puts the sheet in the note at
-  the caret with `source`, `sheet`, `range` and `imported` on its tag, as one undo step.
+  the caret with `source`, `sheet`, `range` and `imported` on its tag, as one undo step. In Split and Markdown that insert froze the window for as
+  long as the sheet had lines (21 s for 5,001 rows without formulas, 191 s with 10,000); since 2026-12-29 a long one goes in at once
+  ([`typeInto.ts`](../apps/web/src/components/notes/typeInto.ts)).
 - **Checked in the browser**, on a scratch database, with a workbook made for it (two sheets, five formula kinds, dates): the dialog listed both sheets with
   their ranges, said "6 rows by 9 columns; 12 formulas: 10 kept as formulas, 1 carried (the function FILTER), 1 kept as a value (another sheet or
   workbook)", and the inserted sheet showed its values, its dates as `2026-03-04`, a dot on the carried cell and "Imported from budget.xlsx, sheet Q3
