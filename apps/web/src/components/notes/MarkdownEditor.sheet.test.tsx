@@ -418,6 +418,34 @@ describe("MarkdownEditor: re-importing a sheet", () => {
     expect(screen.queryByRole("dialog", { name: "import dialog" })).toBeNull();
   });
 
+  it("leaves the note right when the browser changes a long sheet on its way in", async () => {
+    const long = Array.from({ length: 300 }, (_, i) => `row ${i},${i}`).join("\n");
+    // A browser that loses the line breaks: the text box, and so the note, first holds the wrong text.
+    Object.assign(document, {
+      execCommand: vi.fn(() => {
+        const box = document.activeElement as HTMLTextAreaElement;
+        const { selectionStart: start, selectionEnd: end } = box;
+        fireEvent.change(box, { target: { value: `${box.value.slice(0, start)}wrong${box.value.slice(end)}` } });
+        return true;
+      }),
+    });
+    const original = IMPORTED.source;
+    IMPORTED.source = { csv: `Item,Qty\n${long}`, formulas: "" };
+    try {
+      render(<Harness initial={`Intro\n\n${sheetTag(' source="budget.xlsx" sheet="Q3" range="A1:B2"')}\n\nOutro\n`} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Re-import" }));
+      await waitFor(() => expect(importDialogEl()).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "stub import" }));
+
+      await waitFor(() => expect(document.execCommand).toHaveBeenCalled());
+      expect(latest).toBe(`Intro\n\n${sheetTag(' source="budget.xlsx" sheet="Q3" range="A1:B2" imported="0123456789ab"', IMPORTED.source)}\n\nOutro\n`);
+      expect(screen.getByLabelText<HTMLTextAreaElement>("Markdown editor").value).toBe(latest);
+    } finally {
+      IMPORTED.source = original;
+      delete (document as { execCommand?: unknown }).execCommand;
+    }
+  });
+
   it("has no Re-import on a sheet that did not come from Excel", () => {
     render(<Harness initial={`${sheetTag("")}\n`} />);
 

@@ -43,6 +43,7 @@ import { NoteLinkMenu } from "./NoteLinkMenu";
 import { NoteLinksProvider, type NoteLinks, type PdfLinks } from "./NoteLink";
 import { placeMarkdown, type Insertion } from "./noteInsertions";
 import type { PaneView } from "./panes";
+import { typeInto } from "./typeInto";
 import { useCodeHighlighting } from "./useCodeHighlighting";
 import type { Note } from "./types";
 import { useEditorFeatures } from "./useEditorFeatures";
@@ -401,15 +402,18 @@ export function MarkdownEditor({
     const after = el.value.slice(0, edit.start) + edit.text + el.value.slice(edit.end);
     const caret = edit.start + edit.caret;
     el.focus();
-    if (document.activeElement === el) {
-      el.setSelectionRange(edit.start, edit.end);
-      document.execCommand?.("insertText", false, edit.text);
-    }
-    if (el.value === after) {
+    const typed = document.activeElement === el ? typeInto(el, edit.start, edit.end, edit.text) : "refused";
+    if (typed === "typed") {
       el.setSelectionRange(caret, caret);
       return;
     }
     pendingCaret.current = caret;
+    if (typed === "altered") {
+      // What went in has been reported as the note already, so the whole text is put right, not the span.
+      latest.current = after;
+      onChange(after);
+      return;
+    }
     replaceText(edit.start, edit.end, edit.text);
   }
 
