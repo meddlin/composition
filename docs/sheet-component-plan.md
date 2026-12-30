@@ -276,6 +276,11 @@ lookups or dates; the evaluator has to own them.**
 - **Not measured:** the Markdown tab's `<textarea>` with a 600 KB value, and saving, syncing and searching a note that
   large. The worktree has no installed dependencies, so the measurements used the same libraries at the versions
   `apps/web` pins, with the repo's real `parseCsv`, tokenizer and live extension bundled in.
+- **Running totals took gigabytes** (measured in the desktop app on 2026-12-29, fixed the same day). The engine kept a copy of every range it
+  read, and each row of a running total (`SUM(E$2:E2)`, `SUM(E$2:E3)`, …) reads a range of its own. Importing the sample `big.xlsx`, 5,001 rows with
+  one running total, took the window to 2.7 to 3.0 GB; the same rows with four of them crashed it at its 4 GB limit. What is kept now has a
+  limit (`MAX_KEPT_CELLS` in [`sheetFormula.ts`](../apps/web/src/components/notes/mdx/sheetFormula.ts)): 0.5 GB, and the second one imports. **What is
+  left:** a running total still takes time with the square of its rows (0.9 s for that import, 3.3 s for the four), on the window's own thread.
 
 ### What this changes in the plan
 

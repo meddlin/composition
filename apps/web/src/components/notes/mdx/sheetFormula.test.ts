@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseSheet } from "./sheetData";
 import { calculate, evaluate, evaluateSheet, formatValue, typeCell } from "./sheetFormula";
 import { parseFormula } from "./sheetParse";
@@ -203,6 +203,52 @@ describe("what is safe", () => {
     expect(results.get("C5000")?.value).toBe((7 * 714 * 715) / 2);
     // About a second alone; the whole suite runs beside it, so it is given room rather than flake.
   }, 30_000);
+
+  it("calculates a total that grows down 5,000 rows beside one that reads the whole column, past what is kept of the ranges read", () => {
+    const cells: Scalar[][] = Array.from({ length: 5000 }, (_, i) => [i + 1]);
+    const formulas = new Map<string, string>();
+    for (let row = 1; row <= 5000; row++) formulas.set(`B${row}`, `=SUM(A$1:A${row})`).set(`C${row}`, "=SUM(A$1:A$5000)-B1");
+
+    const results = evaluate(cells, formulas);
+
+    for (const row of [1, 1413, 1414, 1415, 3000, 5000]) expect(results.get(`B${row}`)?.value).toBe((row * (row + 1)) / 2);
+    for (const row of [1, 1414, 5000]) expect(results.get(`C${row}`)?.value).toBe((5000 * 5001) / 2 - 1);
+  }, 30_000);
+
+  it("keeps no more than a million cells of the ranges it has read, however many a running total reads", () => {
+    // Counted where the engine keeps them, in a map of ranges, rather than timed or weighed: 2,000 rows read 2 million cells in all.
+    const held = new WeakMap<object, number>();
+    let most = 0;
+    let ranges = 0;
+    const { set, clear } = Map.prototype;
+    const sizeOf = (entry: unknown) => {
+      const matrix = (entry as { matrix?: unknown[][] } | null | undefined)?.matrix;
+      return Array.isArray(matrix) ? matrix.reduce((cells, row) => cells + row.length, 0) : 0;
+    };
+    vi.spyOn(Map.prototype, "set").mockImplementation(function (this: Map<unknown, unknown>, key, entry) {
+      const size = sizeOf(entry);
+      if (size > 0) {
+        ranges++;
+        held.set(this, (held.get(this) ?? 0) + size);
+        most = Math.max(most, held.get(this)!);
+      }
+      return set.call(this, key, entry) as Map<unknown, unknown>;
+    });
+    vi.spyOn(Map.prototype, "clear").mockImplementation(function (this: Map<unknown, unknown>) {
+      held.delete(this);
+      clear.call(this);
+    });
+    try {
+      const formulas = new Map<string, string>();
+      for (let row = 1; row <= 2000; row++) formulas.set(`B${row}`, `=SUM(A$1:A${row})`);
+      expect(evaluate(Array.from({ length: 2000 }, () => [1]), formulas).get("B2000")?.value).toBe(2000);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(ranges).toBe(2000);
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThanOrEqual(1_000_000);
+  });
 
   it("stops a formula nested past Excel's 64 levels, or with 64 signs in a row, or longer than 8,192 characters, before it can overflow the stack", () => {
     expect(value(`=${"(".repeat(60)}1${")".repeat(60)}`)).toBe(1);
