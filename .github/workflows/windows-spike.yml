@@ -81,7 +81,7 @@ jobs:
       # Version comes from "packageManager" in the root package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -265,7 +265,7 @@ jobs:
         run: pnpm run test:desktop 2>&1 | tee "$SPIKE_OUT/desktop.log"
 
       # The CLI's tests need Node 26 itself, so this goes last: it changes `node` for the steps after it.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.os == 'windows-2025'
         with:
           node-version: 26
