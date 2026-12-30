@@ -17,6 +17,11 @@
       "name": "meilisearch-linux-amd64",
       "sha256": "cd8e446b29cefe44cdbc872ffb2de906ada165f4b96a33bb9e1a706b1e9279a0",
       "size": 133101648
+    },
+    "win-x64": {
+      "name": "meilisearch-windows-amd64.exe",
+      "sha256": "1c242ec430f222346c26eb0971bea5d70f748d5ed10cd7b1c40fb00df51aca86",
+      "size": 128611840
     }
   }
 }

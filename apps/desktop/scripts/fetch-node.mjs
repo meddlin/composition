@@ -1,20 +1,20 @@
 // Downloads the pinned official Node.js runtime that the bundled command line tool runs on.
 //
-//   pnpm fetch:node                 both macOS architectures
+//   pnpm fetch:node                 every platform in the lock file
 //   pnpm fetch:node mac-arm64       one of them
 //
-// The version and SHA-256 digests live in node.lock.json. The tarball is checked against its
+// The version and SHA-256 digests live in node.lock.json. The archive is checked against its
 // digest before anything is unpacked; a mismatch deletes it and fails the run. Only the `node`
-// binary and Node's LICENSE are kept, in resources/node/<platform>/.
+// binary (`node.exe` for Windows) and Node's LICENSE are kept, in resources/node/<platform>/.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { downloadUrl, validateLock } from "./node-lock.mjs";
+import { binaryName, downloadUrl, validateLock } from "./node-lock.mjs";
+import { readZipEntry } from "./zip.mjs";
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lock = JSON.parse(fs.readFileSync(path.join(desktopDir, "node.lock.json"), "utf-8"));
@@ -34,6 +34,32 @@ async function sha256Of(file) {
   return hash.digest("hex");
 }
 
+/** nodejs.org's tarball has a single top-level folder named after itself, with the binary in its bin/. */
+function unpackTarball(asset, archive, dir, target) {
+  const root = asset.name.replace(/\.tar\.gz$/, "");
+  // Next to the target, not in the system's temp folder: a rename can't cross disks, and in a container those are two.
+  const scratch = fs.mkdtempSync(path.join(dir, "unpack-"));
+  try {
+    const untar = spawnSync("tar", ["-xzf", archive, "-C", scratch, "--strip-components=1", `${root}/bin/node`, `${root}/LICENSE`], {
+      encoding: "utf-8",
+    });
+    if (untar.error) throw untar.error; // no tar on PATH
+    if (untar.status !== 0) throw new Error(untar.stderr);
+    fs.renameSync(path.join(scratch, "bin", "node"), target);
+    fs.renameSync(path.join(scratch, "LICENSE"), path.join(dir, "LICENSE"));
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** The Windows zip has the same top-level folder, but node.exe sits directly in it. Not `tar`: only some versions of it read zips. */
+function unpackZip(asset, archive, dir, target) {
+  const root = asset.name.replace(/\.zip$/, "");
+  const zip = fs.readFileSync(archive);
+  fs.writeFileSync(target, readZipEntry(zip, `${root}/node.exe`));
+  fs.writeFileSync(path.join(dir, "LICENSE"), readZipEntry(zip, `${root}/LICENSE`));
+}
+
 for (const platform of platforms) {
   const asset = lock.assets[platform];
   if (!asset) {
@@ -41,7 +67,7 @@ for (const platform of platforms) {
     process.exit(1);
   }
   const dir = path.join(desktopDir, "resources", "node", platform);
-  const target = path.join(dir, "node");
+  const target = path.join(dir, binaryName(platform));
   // Written last, so a half-finished earlier run is never mistaken for a good one.
   const stamp = path.join(dir, "tarball.sha256");
 
@@ -69,20 +95,13 @@ for (const platform of platforms) {
     process.exit(1);
   }
 
-  // The tarball has a single top-level folder named after itself.
-  const root = asset.name.replace(/\.tar\.gz$/, "");
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "composition-node-"));
-  const untar = spawnSync("tar", ["-xzf", partial, "-C", scratch, "--strip-components=1", `${root}/bin/node`, `${root}/LICENSE`], {
-    encoding: "utf-8",
-  });
-  if (untar.status !== 0) {
-    console.error(`${platform}: couldn't unpack ${asset.name}: ${untar.stderr}`);
-    fs.rmSync(scratch, { recursive: true, force: true });
+  try {
+    if (asset.name.endsWith(".zip")) unpackZip(asset, partial, dir, target);
+    else unpackTarball(asset, partial, dir, target);
+  } catch (error) {
+    console.error(`${platform}: couldn't unpack ${asset.name}: ${error.message}`);
     process.exit(1);
   }
-  fs.renameSync(path.join(scratch, "bin", "node"), target);
-  fs.renameSync(path.join(scratch, "LICENSE"), path.join(dir, "LICENSE"));
-  fs.rmSync(scratch, { recursive: true, force: true });
   fs.rmSync(partial, { force: true });
   fs.chmodSync(target, 0o755);
   fs.writeFileSync(stamp, `${asset.sha256}\n`);

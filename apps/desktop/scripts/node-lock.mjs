@@ -2,15 +2,20 @@
 
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-const PLATFORM = /^(mac-(arm64|x64)|linux-x64)$/;
+const PLATFORM = /^(mac-(arm64|x64)|linux-x64|win-x64)$/;
 
 /** How nodejs.org names a platform key's operating system: "mac-arm64" is node-<version>-darwin-arm64. */
-const NODE_OS = { mac: "darwin", linux: "linux" };
+const NODE_OS = { mac: "darwin", linux: "linux", win: "win" };
 
-/** The tarball a platform key ("mac-arm64", "linux-x64") is built from. */
+/** The archive a platform key ("mac-arm64", "linux-x64", "win-x64") is built from: a zip on Windows, a tarball elsewhere. */
 export function assetName(version, platform) {
   const [os, arch] = platform.split("-");
-  return `node-${version}-${NODE_OS[os]}-${arch}.tar.gz`;
+  return `node-${version}-${NODE_OS[os]}-${arch}.${os === "win" ? "zip" : "tar.gz"}`;
+}
+
+/** What the runtime is saved as: Windows only runs a file that ends in .exe. */
+export function binaryName(platform) {
+  return platform.startsWith("win-") ? "node.exe" : "node";
 }
 
 /** The oldest Node the bundled CLI runs on: node:ffi is on by default from 26.10 (apps/cli/bin/composition.mjs). */
