@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { cleanup, render } from "@testing-library/react";
 import { all, common, createLowlight } from "lowlight";
@@ -8,6 +7,7 @@ import rehypeHighlight from "rehype-highlight";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { codeDecorations, fenceLanguage, lowlightHighlight, type Highlight } from "./liveCode";
 import { bodyStart } from "./liveMarkdown";
+import { parsed } from "./liveParse.test.helper";
 import { NoteMarkdown } from "./NoteMarkdown";
 
 type Found = { from: number; to: number; kind: string };
@@ -22,9 +22,7 @@ function stateOf(text: string, caret: number | [number, number]): EditorState {
     selection: EditorSelection.range(from, to),
     extensions: [markdown({ base: markdownLanguage })],
   });
-  ensureSyntaxTree(state, state.doc.length, 5000);
-  // `ensureSyntaxTree` parses on the side; a new state picks the finished tree up.
-  return state.update({}).state;
+  return parsed(state);
 }
 
 /** What the code-block layer does to `text`: its line classes by line text, what it hides, and its colour marks. */

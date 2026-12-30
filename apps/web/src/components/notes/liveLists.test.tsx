@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { Decoration, EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, render } from "@testing-library/react";
@@ -9,14 +8,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LiveEditor } from "./LiveEditor";
 import { listDecorations, toggleTask } from "./liveLists";
 import { bodyStart, liveDecorations } from "./liveMarkdown";
+import { parsed, parseView } from "./liveParse.test.helper";
 
 afterEach(cleanup);
 
 function stateOf(text: string, caret: number | [number, number]) {
   const [from, to] = typeof caret === "number" ? [caret, caret] : caret;
-  const state = EditorState.create({ doc: text, selection: EditorSelection.range(from, to), extensions: [markdown({ base: markdownLanguage })] });
-  ensureSyntaxTree(state, state.doc.length, 5000);
-  return state;
+  return parsed(EditorState.create({ doc: text, selection: EditorSelection.range(from, to), extensions: [markdown({ base: markdownLanguage })] }));
 }
 
 type Line = { line: number; class: string; style: string };
@@ -238,12 +236,18 @@ describe("ticking a box in the editor", () => {
 });
 
 describe("Enter in a list or a quote", () => {
+  /** Presses Enter in a note the editor has parsed, as it has a moment after each change: what Enter does is read from the tree. */
+  function pressEnter(view: EditorView) {
+    parseView(view);
+    fireEvent.keyDown(view.contentDOM, { key: "Enter" });
+  }
+
   /** Puts the caret at `at` (the end, by default) and presses Enter. */
   function enter(text: string, at = text.length) {
     const editor = liveEditor(text);
     const view = editor.view();
     view.dispatch({ selection: { anchor: at } });
-    fireEvent.keyDown(view.contentDOM, { key: "Enter" });
+    pressEnter(view);
     return { text: view.state.doc.toString(), caret: view.state.selection.main.head };
   }
 
@@ -274,9 +278,9 @@ describe("Enter in a list or a quote", () => {
     const editor = liveEditor("- one\n- ");
     const view = editor.view();
     view.dispatch({ selection: { anchor: view.state.doc.length } });
-    fireEvent.keyDown(view.contentDOM, { key: "Enter" });
+    pressEnter(view);
     expect(view.state.doc.toString()).toBe("- one\n\n- ");
-    fireEvent.keyDown(view.contentDOM, { key: "Enter" });
+    pressEnter(view);
     expect(view.state.doc.toString()).toBe("- one\n\n");
   });
 
