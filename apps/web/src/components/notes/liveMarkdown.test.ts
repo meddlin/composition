@@ -1,22 +1,23 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { ImageWidget } from "./liveImages";
 import { InkWidget } from "./liveInk";
 import { bodyStart, frontmatterEndAfter, liveDecorations, SCAN_MARGIN, scanAround, scanOf, type NoteScan } from "./liveMarkdown";
+import { parsed } from "./liveParse.test.helper";
 
 type Found = { from: number; to: number; kind: string };
 
 /** What the live editor does to `text` with the caret at `caret` (or a selection `[from, to]`): what it hides, and the classes it marks. */
 function decorate(text: string, caret: number | [number, number]): { hidden: Found[]; marked: Found[]; lines: Found[] } {
   const [from, to] = typeof caret === "number" ? [caret, caret] : caret;
-  const state = EditorState.create({
-    doc: text,
-    selection: EditorSelection.range(from, to),
-    extensions: [markdown({ base: markdownLanguage })],
-  });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsed(
+    EditorState.create({
+      doc: text,
+      selection: EditorSelection.range(from, to),
+      extensions: [markdown({ base: markdownLanguage })],
+    }),
+  );
   const set = liveDecorations(state, [{ from: 0, to: state.doc.length }], bodyStart(text), scanOf(text));
   const out = { hidden: [] as Found[], marked: [] as Found[], lines: [] as Found[] };
   set.between(0, state.doc.length, (start, end, value) => {
@@ -370,12 +371,13 @@ describe("images", () => {
   /** The pictures drawn for `text` with the caret at `caret`: where, whether in place of the text or beside it, and what. */
   function pictures(text: string, caret: number | [number, number], Widget: typeof ImageWidget | typeof InkWidget = ImageWidget) {
     const [from, to] = typeof caret === "number" ? [caret, caret] : caret;
-    const state = EditorState.create({
-      doc: text,
-      selection: EditorSelection.range(from, to),
-      extensions: [markdown({ base: markdownLanguage })],
-    });
-    ensureSyntaxTree(state, state.doc.length, 5000);
+    const state = parsed(
+      EditorState.create({
+        doc: text,
+        selection: EditorSelection.range(from, to),
+        extensions: [markdown({ base: markdownLanguage })],
+      }),
+    );
     const set = liveDecorations(state, [{ from: 0, to: state.doc.length }], bodyStart(text), scanOf(text));
     const found: { from: number; to: number; beside: boolean; spec: ImageWidget["spec"] }[] = [];
     set.between(0, state.doc.length, (start, end, value) => {
@@ -507,10 +509,7 @@ describe("a long note", () => {
 
   /** The note as the live editor holds it: parsed by the Markdown language, all of it, as it is once it has been open a moment. */
   function stateOf(text: string): EditorState {
-    const state = EditorState.create({ doc: text, extensions: [markdown({ base: markdownLanguage })] });
-    ensureSyntaxTree(state, state.doc.length, 60_000);
-    // That parses on the side; the next transaction takes the finished tree, as the editor's next update would.
-    return state.update({}).state;
+    return parsed(EditorState.create({ doc: text, extensions: [markdown({ base: markdownLanguage })] }), 60_000);
   }
 
   /** What `scan` found that lies inside `from`..`to`, as positions. */

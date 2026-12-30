@@ -1,10 +1,10 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import type { BlockWidget } from "./liveBlockWidget";
 import { liveBlocksField, redrawBlocks, type LiveBlocks } from "./liveBlocks";
 import { elementEnd, liveMdxBlocks, mdxProblem, tagsIn } from "./liveMdx";
+import { parsed } from "./liveParse.test.helper";
 
 const INFO = "<Info>\n\nStaging resets **nightly**.\n\n- back up first\n- then deploy\n\n</Info>";
 const CHART = '<Chart type="line" x="month" y="sales" title="2026">\n\n```csv\nmonth,sales\nJan,10\nFeb,12\n```\n\n</Chart>';
@@ -16,14 +16,11 @@ function stateOf(doc: string, caret = doc.length): EditorState {
     selection: EditorSelection.cursor(caret),
     extensions: [markdown({ base: markdownLanguage }), liveBlocksField, liveMdxBlocks],
   });
-  ensureSyntaxTree(state, state.doc.length, 5000);
-  return state.update({}).state;
+  return parsed(state);
 }
 
 function apply(state: EditorState, spec: TransactionSpec): EditorState {
-  const next = state.update(spec).state;
-  ensureSyntaxTree(next, next.doc.length, 5000);
-  return next.update({}).state;
+  return parsed(state.update(spec).state);
 }
 
 const field = (state: EditorState): LiveBlocks => state.field(liveBlocksField);

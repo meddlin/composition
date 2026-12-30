@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveEditor } from "./LiveEditor";
 import type { LiveBlockContext } from "./liveBlockWidget";
+import { parseView } from "./liveParse.test.helper";
 
 // jsdom lays nothing out and has no Range rects (see liveBlocks.view.test.tsx).
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
@@ -28,8 +28,10 @@ afterEach(() => {
 function live(doc: string, blocks: LiveBlockContext = {}) {
   const { container } = render(<LiveEditor value={doc} onChange={() => {}} blocks={blocks} />);
   const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
-  ensureSyntaxTree(view.state, view.state.doc.length, 5000);
-  act(() => view.dispatch({ selection: { anchor: doc.length } }));
+  act(() => {
+    parseView(view);
+    view.dispatch({ selection: { anchor: doc.length } });
+  });
   return { container, view };
 }
 

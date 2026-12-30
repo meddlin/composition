@@ -1,21 +1,22 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { noteLinksFacet } from "./liveLinks";
 import { bodyStart, liveDecorations } from "./liveMarkdown";
+import { parsed } from "./liveParse.test.helper";
 import type { NoteLinks } from "./noteLinkActions";
 
 type Link = { text: string; href: string; title: string; dead: boolean };
 
 /** What the Live editor draws of `text`'s links with the caret at `caret`: the text shown, the links, and what is dimmed. */
 function draw(text: string, caret: number, links: NoteLinks = { exists: () => true, open: () => {} }) {
-  const state = EditorState.create({
-    doc: text,
-    selection: EditorSelection.cursor(caret),
-    extensions: [markdown({ base: markdownLanguage }), noteLinksFacet.of(links)],
-  });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsed(
+    EditorState.create({
+      doc: text,
+      selection: EditorSelection.cursor(caret),
+      extensions: [markdown({ base: markdownLanguage }), noteLinksFacet.of(links)],
+    }),
+  );
   const set = liveDecorations(state, [{ from: 0, to: state.doc.length }], bodyStart(text));
   const hidden: [number, number][] = [];
   const found: Link[] = [];

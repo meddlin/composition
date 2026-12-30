@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { history, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
@@ -9,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveEditor } from "./LiveEditor";
 import { LiveBlockHost } from "./liveBlockWidget";
 import { liveBlockKinds, liveBlocks, liveBlocksField, REDRAW_DELAY, TABLE } from "./liveBlocks";
+import { parseView } from "./liveParse.test.helper";
 
 // jsdom lays nothing out and has no Range rects. A drawn block asks the editor to measure once it has rendered, and
 // that measure (run on an animation frame, sometimes after a test is done) reads text through them.
@@ -30,8 +30,7 @@ function editor(doc: string, caret: number, extensions = [liveBlocks(new LiveBlo
     parent,
     state: EditorState.create({ doc, selection: { anchor: caret }, extensions: [history(), markdown({ base: markdownLanguage }), extensions] }),
   });
-  ensureSyntaxTree(view.state, view.state.doc.length, 5000);
-  view.dispatch({});
+  parseView(view);
   views.push(view);
   return view;
 }
@@ -161,8 +160,10 @@ describe("the Live editor", () => {
       <LiveEditor value={linked} onChange={() => {}} blocks={{ noteLinks: { exists: () => true, open } }} />,
     );
     const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
-    ensureSyntaxTree(view.state, view.state.doc.length, 5000);
-    act(() => view.dispatch({ selection: { anchor: 0 } }));
+    act(() => {
+      parseView(view);
+      view.dispatch({ selection: { anchor: 0 } });
+    });
     await waitFor(() => expect(container.querySelectorAll(".cm-live-block table")).toHaveLength(2));
     // A note link in a table is Preview's NoteAnchor, given the editor's links.
     const anchor = container.querySelector<HTMLAnchorElement>(".cm-live-block a")!;

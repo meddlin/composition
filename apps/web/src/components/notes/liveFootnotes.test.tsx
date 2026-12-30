@@ -1,10 +1,10 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { definitionEnd, footnoteDecorations, footnoteMarksField, footnotesOf, footnotesSource } from "./liveFootnotes";
 import { liveFrontmatterField } from "./liveFrontmatter";
+import { parsed } from "./liveParse.test.helper";
 import { NoteMarkdown } from "./NoteMarkdown";
 
 function stateOf(doc: string, caret = doc.length): EditorState {
@@ -13,14 +13,11 @@ function stateOf(doc: string, caret = doc.length): EditorState {
     selection: EditorSelection.cursor(caret),
     extensions: [markdown({ base: markdownLanguage }), liveFrontmatterField, footnoteMarksField],
   });
-  ensureSyntaxTree(state, state.doc.length, 5000);
-  return state.update({}).state;
+  return parsed(state);
 }
 
 function apply(state: EditorState, spec: TransactionSpec): EditorState {
-  const next = state.update(spec).state;
-  ensureSyntaxTree(next, next.doc.length, 5000);
-  return next.update({}).state;
+  return parsed(state.update(spec).state);
 }
 
 /** The numbers Live gives the references, in order. */

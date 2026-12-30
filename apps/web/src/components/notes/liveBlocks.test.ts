@@ -1,9 +1,10 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type Extension, type TransactionSpec } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { BlockWidget } from "./liveBlockWidget";
 import { frontmatterEndOf, liveBlockKinds, liveBlocksField, redrawBlocks, revealBlocks, TABLE, type LiveBlocks } from "./liveBlocks";
+import { parsed } from "./liveParse.test.helper";
 
 const TABLE_1 = "| a | b |\n|---|---|\n| 1 | 2 |";
 const TABLE_2 = "| c | d |\n|---|---|\n| 3 | 4 |";
@@ -15,16 +16,12 @@ function stateOf(doc: string, caret = 0, extensions: Extension = []): EditorStat
     selection: EditorSelection.cursor(caret),
     extensions: [markdown({ base: markdownLanguage }), liveBlocksField, extensions],
   });
-  // `ensureSyntaxTree` parses on the side; a transaction takes the finished tree into the state.
-  ensureSyntaxTree(state, state.doc.length, 5000);
-  return state.update({}).state;
+  return parsed(state);
 }
 
 /** Applies `spec`, then makes sure the tree is parsed to the end, as the editor's background parse would. */
 function apply(state: EditorState, spec: TransactionSpec): EditorState {
-  const next = state.update(spec).state;
-  ensureSyntaxTree(next, next.doc.length, 5000);
-  return next.update({}).state;
+  return parsed(state.update(spec).state);
 }
 
 const field = (state: EditorState): LiveBlocks => state.field(liveBlocksField);
@@ -181,11 +178,10 @@ describe("incremental reading", () => {
     expect(early).toBeLessThan(3000);
     expect(field(state).dirty.length).toBe(1);
     // The parser goes on; the state is told of the new tree, and the rest is read.
-    ensureSyntaxTree(state, long.length, 10_000);
-    const parsed = state.update({}).state;
-    expect(field(parsed).blocks.length).toBe(3000);
-    expect(field(parsed).dirty).toEqual([]);
-    expect(field(parsed).blocks.every((block) => parsed.sliceDoc(block.from, block.to) === TABLE_1)).toBe(true);
+    const whole = parsed(state, 10_000);
+    expect(field(whole).blocks.length).toBe(3000);
+    expect(field(whole).dirty).toEqual([]);
+    expect(field(whole).blocks.every((block) => whole.sliceDoc(block.from, block.to) === TABLE_1)).toBe(true);
   });
 
   it("follows the frontmatter as it is typed and taken away, and never draws inside it", () => {

@@ -1,16 +1,15 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { bodyStart } from "./liveMarkdown";
+import { parsed } from "./liveParse.test.helper";
 import { setextDecorations } from "./liveSetext";
 
 type Found = { at: number; to: number; kind: string };
 
 /** What the setext layer does to `text` with the caret at `caret`: line classes (by line start) and marks. */
 function decorate(text: string, caret: number) {
-  const state = EditorState.create({ doc: text, selection: EditorSelection.cursor(caret), extensions: [markdown({ base: markdownLanguage })] });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsed(EditorState.create({ doc: text, selection: EditorSelection.cursor(caret), extensions: [markdown({ base: markdownLanguage })] }));
   const lines: Found[] = [];
   const marks: Found[] = [];
   for (const range of setextDecorations(state, [{ from: 0, to: text.length }], bodyStart(text))) {

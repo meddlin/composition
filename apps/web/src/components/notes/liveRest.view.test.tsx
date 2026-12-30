@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { history } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { act, cleanup, waitFor } from "@testing-library/react";
@@ -10,6 +9,7 @@ import { LiveBlockHost } from "./liveBlockWidget";
 import { liveBlocks, REDRAW_DELAY } from "./liveBlocks";
 import { liveFrontmatterField } from "./liveFrontmatter";
 import { liveMarkdown } from "./liveMarkdown";
+import { parseView } from "./liveParse.test.helper";
 import { liveRest } from "./liveRest";
 
 // jsdom lays nothing out and has no Range rects (see liveBlocks.view.test.tsx).
@@ -30,8 +30,7 @@ function editor(doc: string, caret: number) {
       extensions: [history(), markdown({ base: markdownLanguage }), liveMarkdown, liveBlocks(new LiveBlockHost()), liveRest],
     }),
   });
-  ensureSyntaxTree(view.state, view.state.doc.length, 5000);
-  view.dispatch({});
+  parseView(view);
   views.push(view);
   return view;
 }
